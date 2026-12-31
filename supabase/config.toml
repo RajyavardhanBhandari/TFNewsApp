@@ -1,0 +1,3 @@
+# news-notifier is called by a schedule, not by a signed-in reader. It checks its own secret.
+[functions.news-notifier]
+verify_jwt = false
