@@ -10,7 +10,9 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit && tsc -p tests",
     "test": "tsx --test tests/*.test.ts",
-    "sync:edge": "node scripts/sync-edge.mjs"
+    "sync:edge": "node scripts/sync-edge.mjs",
+    "check": "npm run typecheck && npm test",
+    "test:db": "scripts/test-db.sh"
   },
   "dependencies": {
     "@expo-google-fonts/newsreader": "^0.4.1",
