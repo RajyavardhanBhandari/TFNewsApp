@@ -2,123 +2,94 @@ name: CI
 
 on:
   pull_request:
-    branches:
-      - feat/phase-8-quick
-      - feat/phase-7-personalization
-      - feat/phase-9-recommendation-engine
-      - feat/phase-10-radar
-      - feat/phase-11-notifications
-      - feat/notification-intelligence-v1
-      - feat/phase-14-funding-business
   push:
-    branches:
-      - feat/phase-8-quick
-      - fix/phase-8-quick-interactions
-      - feat/phase-7-personalization
-      - feat/phase-9-recommendation-engine
-      - feat/phase-10-radar
-      - feat/phase-11-notifications
-      - feat/notification-intelligence-v1
-      - feat/phase-14-funding-business
+    branches: [main]
+  schedule:
+    - cron: '30 2 * * 1' # Mondays, 8 am in India: new security problems in old code
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to commits, so a moved tag cannot change what runs here.
 jobs:
-  validate:
-    name: TypeScript and Expo web export
+  app:
+    name: App (types, tests, builds)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - name: Bundle for web, Android and iOS
+        run: npx expo export --platform all --output-dir /tmp/export
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
-
-      - name: Type-check
-        run: npm run typecheck
-
-      - name: Export web bundle
-        run: npx expo export --platform web
-
-  dependency-audit:
-    name: npm dependency audit report
+  database:
+    name: Database (migrations, access rules)
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: ci-only }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: scripts/test-db.sh
+        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: ci-only }
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+  edge:
+    name: Notification service
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with: { deno-version: v2.x }
+      - run: deno check --node-modules-dir=none --no-lock supabase/functions/news-notifier/index.ts
+      - run: deno test --node-modules-dir=none --no-lock --allow-env --allow-net supabase/tests/news-notifier.deno.ts
 
-      - name: Reconcile package lockfile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Apply non-breaking dependency security fixes
-        run: npm audit fix --no-fund || true
-
-      - name: Commit updated lockfile to pull request branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+  security:
+    name: Security (secrets, dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Look for secrets in every commit
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks git --redact --no-banner .
         env:
-          HEAD_BRANCH: ${{ github.head_ref }}
-        run: |
-          git diff -- package-lock.json > /tmp/package-lock.patch
-          git fetch origin "$HEAD_BRANCH"
-          git checkout -B "$HEAD_BRANCH" "origin/$HEAD_BRANCH"
-          if [ -s /tmp/package-lock.patch ]; then
-            git apply /tmp/package-lock.patch || true
-          fi
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --no-audit --no-fund
-          npm audit fix --no-fund || true
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: sync and patch dependency lockfile"
-            git push origin "HEAD:$HEAD_BRANCH"
-          else
-            echo "Lockfile already synchronized and patched."
-          fi
+          VERSION: '8.30.1'
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Known problems in shipped packages (critical ones fail)
+        run: npm audit --omit=dev --audit-level=critical
 
-      - name: Generate audit report
-        shell: bash
-        run: |
-          npm audit --json > npm-audit.json || true
-          node <<'NODE'
-          const fs = require('node:fs');
-          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
-          const counts = report.metadata?.vulnerabilities ?? {};
-          console.log('Dependency audit summary');
-          console.log(JSON.stringify(counts, null, 2));
-          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
-            console.log([
-              item.severity,
-              name,
-              item.isDirect ? 'direct' : 'transitive',
-              `range=${item.range}`,
-              `fixAvailable=${JSON.stringify(item.fixAvailable)}`
-            ].join(' | '));
-          }
-          NODE
-
-      - name: Upload full audit report
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-audit-report
-          path: |
-            npm-audit.json
-            package-lock.json
-          if-no-files-found: error
-          retention-days: 14
+  codeql:
+    name: Code scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with: { languages: 'javascript-typescript,actions', build-mode: none }
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
