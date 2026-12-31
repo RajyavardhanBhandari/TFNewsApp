@@ -28,8 +28,8 @@ async function latestStories(now: number): Promise<Story[]> {
   url.searchParams.set("_fields", "id,date_gmt,title,class_list");
   const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error(`WordPress answered ${response.status}`);
-  // Notifications show plain text only. Any stray bracket goes too, so no piece of a tag can be left.
-  const text = (html = "") => decodeHTML(html.replace(/<[^>]*>/g, "").replace(/[<>]/g, "")).trim();
+  // Notifications show plain text only. Each "<" and everything up to its ">" goes, so no piece of a tag can be left.
+  const text = (html = "") => decodeHTML(html.split("<").map((part, index) => index ? part.slice(part.indexOf(">") + 1) : part).join("")).trim();
   return ((await response.json()) as WpPost[]).map((post) => {
     const of = (prefix: string) => Object.values(post.class_list ?? {}).filter((name) => name.startsWith(prefix))
       .map((name) => name.slice(prefix.length)).map((slug) => ({ name: slug.replace(/-/g, " "), slug }));

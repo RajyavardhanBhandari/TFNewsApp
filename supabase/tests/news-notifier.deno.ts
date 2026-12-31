@@ -15,7 +15,7 @@ const backend = Deno.serve({ port: 0, onListen() {} }, async (req) => {
   if (pathname === "/wp-json/wp/v2/posts") {
     assert.equal(searchParams.get("_embed"), null);
     return Response.json([
-      { id: 11, date_gmt: "2026-12-31T05:30:00", title: { rendered: "Acme Raises &#8377;50 Crore in Series A" }, class_list: ["post", "category-funding", "tag-fintech"] },
+      { id: 11, date_gmt: "2026-12-31T05:30:00", title: { rendered: "Acme <em>Raises</em> &#8377;50 Crore in Series A" }, class_list: ["post", "category-funding", "tag-fintech"] },
       { id: 12, date_gmt: "2026-12-31T05:00:00", title: { rendered: "A quiet policy note" }, class_list: ["category-policy"] },
     ]);
   }
