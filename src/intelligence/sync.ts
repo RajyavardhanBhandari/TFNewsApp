@@ -37,6 +37,22 @@ export function queueSignal(signal: Signal) {
   timer = setTimeout(() => { void flush(); }, 8_000);
 }
 
+/** Takes back the reader's last answer, whether or not it has been sent yet. */
+export async function unqueueSignal(type: 'more' | 'less', contentId: number) {
+  const index = queue.findLastIndex((row) => row.event_type === type && row.content_id === contentId);
+  if (index >= 0) {
+    queue = queue.filter((_row, at) => at !== index);
+    void AsyncStorage.setItem(KEY, JSON.stringify(queue)).catch(() => undefined);
+  }
+  const userId = await currentUserId();
+  if (!userId) return;
+  await Promise.all([
+    index < 0 ? supabase.from('reading_events').delete().eq('user_id', userId).eq('content_id', contentId).eq('event_type', type) : undefined,
+    supabase.from('user_content_signals').update({ is_active: false, undone_at: new Date().toISOString() })
+      .eq('user_id', userId).eq('content_id', contentId).eq('signal_type', LEGACY[type]!).eq('is_active', true),
+  ]);
+}
+
 async function sendLegacy(contentId: number, type: string) {
   const userId = await currentUserId();
   if (userId) await supabase.from('user_content_signals').insert({ user_id: userId, content_id: contentId, signal_type: type });

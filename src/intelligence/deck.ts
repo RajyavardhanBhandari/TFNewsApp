@@ -1,0 +1,32 @@
+import type { Article } from '../content/types';
+import { rank, type Brain, type Ranked } from './engine';
+
+/** What Quick remembers: cards already dealt with, and how many so far. */
+export type QuickLog = { done: Record<string, number>; dealt: number };
+export const emptyLog = (): QuickLog => ({ done: {}, dealt: 0 });
+
+export const NEW_MS = 7 * 86_400_000;
+const REMEMBER = 1_000;
+
+export const isNew = (article: Article, now: number) => now - new Date(article.publishedAt).getTime() < NEW_MS;
+
+export function markDone(log: QuickLog, id: number, now: number): QuickLog {
+  const entries = Object.entries<number>({ ...log.done, [id]: now });
+  const done = entries.length > REMEMBER ? entries.sort((a, b) => b[1] - a[1]).slice(0, REMEMBER - 100) : entries;
+  return { done: Object.fromEntries(done), dealt: log.dealt + 1 };
+}
+
+type Deal = { stories: Article[]; log: QuickLog; brain: Brain; interests: string[]; now: number; keep?: Ranked };
+
+/** The cards still to come: this week's stories first, then older ones, each ordered for this reader. */
+export function deal({ stories, log, brain, interests, now, keep }: Deal): Ranked[] {
+  const waiting = stories.filter(({ id }) => id !== keep?.article.id && !log.done[id] && !brain.opened[id]);
+  const start = log.dealt + (keep ? 1 : 0);
+  const fresh = waiting.filter((article) => isNew(article, now));
+  const older = waiting.filter((article) => !isNew(article, now));
+  return [
+    ...(keep ? [keep] : []),
+    ...rank({ articles: fresh, brain, interests, now, offset: start }),
+    ...rank({ articles: older, brain, interests, now, offset: start + fresh.length }),
+  ];
+}

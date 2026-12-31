@@ -5,6 +5,7 @@
 ### Added
 - For you feed, Quick updates, Discover, Radar and You, in light and dark
 - TFN News Intelligence, with reasons, controls and an off switch
+- Swipeable Quick cards: interested, not interested, skip and undo, with test stories to find new interests
 - Interests, saved stories, reading history, search, funding deals and offline reading
 - Two daily briefs, and a news alert service that is off by default
 - Tables for reading signals, with owner-only access

@@ -80,7 +80,7 @@ function ForYou({ onLatest }: { onLatest: () => void }) {
     <StoryFeed
       source={FOR_YOU}
       header={(items) => (items.length ? (
-        <Press accessibilityLabel={`${greeting}. Ten stories in Quick.`} onPress={() => router.push('/quick')} style={[card, styles.quick]}>
+        <Press accessibilityLabel={`${greeting}. Short stories in Quick.`} onPress={() => router.push('/quick')} style={[card, styles.quick]}>
           <Icon name="flash" size={20} c="amberText" />
           <View style={{ flex: 1 }}>
             <T v="label">{greeting}</T>

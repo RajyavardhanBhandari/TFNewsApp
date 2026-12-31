@@ -26,7 +26,9 @@ export type Signal =
   | { type: 'impression'; article: Article; ms: number }
   | { type: 'open'; article: Article }
   | { type: 'read'; article: Article; ms: number; depth: number; expectedMs: number }
-  | { type: 'save' | 'unsave' | 'share' | 'more' | 'less'; article: Article };
+  | { type: 'save' | 'unsave' | 'share'; article: Article }
+  /** An answer about a story. `test` marks one shown to find out whether a new subject interests the reader. */
+  | { type: 'more' | 'less'; article: Article; test?: boolean };
 
 const DAY = 86_400_000;
 const SAME_VISIT = 30 * 60_000;
@@ -61,8 +63,9 @@ function strength(signal: Signal): number {
     case 'save': return 2;
     case 'unsave': return -2;
     case 'share': return 2.5;
-    case 'more': return 3;
-    case 'less': return -4;
+    // An answer about a test story is what the test was for, so it counts for more.
+    case 'more': return signal.test ? 4.5 : 3;
+    case 'less': return signal.test ? -4.5 : -3;
   }
 }
 
@@ -141,10 +144,12 @@ export type RankInput = {
   /** Story ids most read by everyone, best first. */
   popular?: number[];
   now: number;
+  /** Stories already dealt from this list, so test stories keep their rhythm when it is ordered again. */
+  offset?: number;
 };
 
 /** Orders stories for one reader, then spreads subjects out so the feed never turns into one topic. */
-export function rank({ articles, brain, interests, popular = [], now }: RankInput): Ranked[] {
+export function rank({ articles, brain, interests, popular = [], now, offset = 0 }: RankInput): Ranked[] {
   const chosen = new Set(interests.map(canonical));
   const popularity = new Map(popular.map((id, index) => [id, 1 - index / Math.max(1, popular.length)]));
 
@@ -174,12 +179,28 @@ export function rank({ articles, brain, interests, popular = [], now }: RankInpu
     return { article, score, reason };
   }).sort((a, b) => b.score - a.score || b.article.publishedAt.localeCompare(a.article.publishedAt));
 
-  return diversify(scored, brain, chosen, now);
+  return diversify(scored, brain, chosen, now, offset);
 }
 
-const EXPLORE_EVERY = 6;
+export const EXPLORE_EVERY = 6;
+const RETEST_AFTER_DAYS = 7;
 
-function diversify(sorted: Ranked[], brain: Brain, chosen: Set<string>, now: number): Ranked[] {
+/**
+ * Whether a story can test for a new interest: its main subject is one the reader has shown no view on,
+ * or turned down more than a week ago, because tastes change. Followed subjects are never a test.
+ */
+function testReason(article: Article, brain: Brain, chosen: Set<string>, now: number): Reason | undefined {
+  const topics = topicsOf(article);
+  const main = topics[0];
+  if (!main || brain.opened[article.id] || topics.some(({ key }) => chosen.has(key))) return undefined;
+  const score = currentScore(brain.topics[main.key], now);
+  const liked = topics.some(({ key }) => currentScore(brain.topics[key], now) > 1.5);
+  if (!liked && Math.abs(score) < 0.5) return { kind: 'explore', topic: main.label, text: `Something different: ${main.label}` };
+  if (score <= -0.5 && now - brain.topics[main.key].at > RETEST_AFTER_DAYS * DAY) return { kind: 'explore', topic: main.label, text: `Another look at ${main.label}?` };
+  return undefined;
+}
+
+function diversify(sorted: Ranked[], brain: Brain, chosen: Set<string>, now: number, offset: number): Ranked[] {
   const pool = [...sorted];
   const result: Ranked[] = [];
   const recent: string[] = [];
@@ -187,13 +208,11 @@ function diversify(sorted: Ranked[], brain: Brain, chosen: Set<string>, now: num
 
   while (pool.length) {
     let index = 0;
-    let explore = false;
-    // One slot in six goes to a subject this reader has not shown a view on yet.
-    if (personal && result.length % EXPLORE_EVERY === EXPLORE_EVERY - 1) {
-      const candidate = pool.findIndex(({ article }) => !brain.opened[article.id] && topicsOf(article).every(
-        ({ key }) => !chosen.has(key) && Math.abs(currentScore(brain.topics[key], now)) < 0.5,
-      ));
-      if (candidate >= 0) { index = candidate; explore = true; }
+    let explore: Reason | undefined;
+    // One slot in six is a test.
+    if (personal && (offset + result.length) % EXPLORE_EVERY === EXPLORE_EVERY - 1) {
+      const candidate = pool.findIndex(({ article }) => testReason(article, brain, chosen, now));
+      if (candidate >= 0) { index = candidate; explore = testReason(pool[candidate].article, brain, chosen, now); }
     }
     if (!explore) {
       let bestScore = -Infinity;
@@ -205,7 +224,7 @@ function diversify(sorted: Ranked[], brain: Brain, chosen: Set<string>, now: num
       });
     }
     const [picked] = pool.splice(index, 1);
-    result.push(explore ? { ...picked, reason: { kind: 'explore', text: 'Something different' } } : picked);
+    result.push(explore ? { ...picked, reason: explore } : picked);
     const lead = topicsOf(picked.article)[0]?.key;
     if (lead) recent.push(lead);
     if (recent.length > 3) recent.shift();

@@ -3,7 +3,7 @@ import type { Article } from '../content/types';
 import { persisted, useStore } from '../lib/store';
 import { preferences } from '../user/preferences';
 import { emptyBrain, forgetTopic, learn, type Brain, type Signal } from './engine';
-import { queueSignal } from './sync';
+import { queueSignal, unqueueSignal } from './sync';
 
 export const brain = persisted<Brain>('tfn:intelligence:v1', emptyBrain(), (saved) => {
   const value = saved as Brain;
@@ -21,6 +21,13 @@ export function track(signal: Signal) {
   }
   brain.set((current) => learn(current, signal, Date.now()));
   queueSignal(signal);
+}
+
+/** Records an answer and returns a function that takes it back. */
+export function answer(type: 'more' | 'less', article: Article, test: boolean): () => void {
+  const before = brain.get();
+  track({ type, article, test });
+  return () => { brain.set(before); void unqueueSignal(type, article.id).catch(() => undefined); };
 }
 
 export const removeTopic = (key: string) => brain.set((current) => forgetTopic(current, key));
