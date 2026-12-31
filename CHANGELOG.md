@@ -1,0 +1,24 @@
+# Changelog
+
+## Unreleased (1.0.0)
+
+### Added
+- For you feed, Quick updates, Discover, Radar and You, in light and dark
+- TFN News Intelligence, with reasons, controls and an off switch
+- Interests, saved stories, reading history, search, funding deals and offline reading
+- Two daily briefs, and a news alert service that is off by default
+- Tables for reading signals, with owner-only access
+- Tests, security checks, runbook and decision log
+
+### Changed
+- Expo SDK 58
+- Story lists are about 100 times lighter
+
+### Fixed
+- Google and Apple sign-in on phones, and password reset
+- A new database could not be built from the migrations
+- Creating an account could fail while making the profile
+- Symbols such as ₹ and ’ shown as codes, and times shown in the wrong time zone
+
+### Removed
+- Profile photo upload and phone number sign-in
