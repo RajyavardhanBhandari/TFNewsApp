@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { AccessibilityInfo, Animated, PanResponder, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { briefFrom, getArticles, type Article } from '../../src/content';
+import { getNotes, type Notes } from '../../src/content/notes';
 import { deal, emptyLog, isNew, markDone, type BriefLog } from '../../src/intelligence/deck';
 import type { Ranked } from '../../src/intelligence/engine';
 import { answer, brain, reader, track } from '../../src/intelligence/store';
@@ -29,6 +30,7 @@ export default function Brief() {
   const { learning } = usePreferences();
   const [cards, setCards] = useState<Ranked[]>([]);
   const [bodies, setBodies] = useState<Record<number, string>>({});
+  const [notes, setNotes] = useState<Record<number, Notes>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [older, setOlder] = useState(false);
@@ -80,6 +82,7 @@ export default function Brief() {
     const ids = cards.slice(0, AHEAD).map((item) => item.article.id).filter((id) => !asked.current.has(id));
     if (!ids.length) return;
     ids.forEach((id) => asked.current.add(id));
+    getNotes(ids).then((found) => setNotes((current) => ({ ...current, ...found }))).catch(() => undefined);
     getArticles({ ids, withBody: true })
       .then(({ items }) => setBodies((current) => ({ ...current, ...Object.fromEntries(items.map((item) => [item.id, item.html])) })))
       .catch(() => ids.forEach((id) => asked.current.delete(id)));
@@ -157,7 +160,7 @@ export default function Brief() {
           <>
             {cards.slice(0, 2).reverse().map((item) => (
               <Card
-                key={item.article.id} ref={item === current ? top : undefined} item={item} html={bodies[item.article.id]}
+                key={item.article.id} ref={item === current ? top : undefined} item={item} html={bodies[item.article.id]} summary={notes[item.article.id]?.summary}
                 front={item === current} height={height - (hint ? 32 : 0)} onLeave={commit}
               />
             ))}
@@ -169,7 +172,7 @@ export default function Brief() {
   );
 }
 
-function Card({ item, html, front, height, onLeave, ref }: { item: Ranked; html?: string; front: boolean; height: number; onLeave: (choice: Choice) => void; ref?: Ref<Handle> }) {
+function Card({ item, html, summary, front, height, onLeave, ref }: { item: Ranked; html?: string; summary?: string; front: boolean; height: number; onLeave: (choice: Choice) => void; ref?: Ref<Handle> }) {
   const { article, reason } = item;
   const colors = useColors();
   const card = useCard();
@@ -184,7 +187,8 @@ function Card({ item, html, front, height, onLeave, ref }: { item: Ranked; html?
   const calm = useReducedMotion();
   const roomy = height > 560;
   // Leave out words rather than cut a sentence on a small phone.
-  const brief = useMemo(() => briefFrom(html ?? '', article.excerpt, height > 700 ? 60 : roomy ? 48 : 32), [html, article, roomy, height]);
+  // An approved summary when there is one, otherwise the story's own opening sentences.
+  const brief = useMemo(() => (summary && roomy ? summary : briefFrom(html ?? '', article.excerpt, height > 700 ? 60 : roomy ? 48 : 32)), [summary, html, article, roomy, height]);
   const test = reason?.kind === 'explore';
 
   const leave = (choice: Choice) => {

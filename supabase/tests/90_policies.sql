@@ -53,6 +53,34 @@ reset role;
 do $$ begin
   assert (select count(*) from public.reading_events) = 10, 'A reader deleted events of someone else';
 end $$;
+-- Key points: readers see approved text only, and only editors can approve.
+insert into public.editors (user_id) values ('00000000-0000-0000-0000-000000000002');
+insert into public.story_notes (content_id, title, url, points, summary) values (1, 't', 'u', '{a,b,c}', 's'), (2, 't', 'u', '{a,b,c}', 's');
+set test.uid = '00000000-0000-0000-0000-000000000001';
+set role authenticated;
+do $$ begin
+  assert (select count(content_id) from public.story_notes) = 0, 'A reader sees a draft';
+  assert not public.is_editor(), 'A reader counts as an editor';
+  begin perform public.review_story_notes('{1}', 'approved'); assert false, 'A reader approved a draft'; exception when insufficient_privilege then null; end;
+  begin perform public.story_note_drafts(); assert false, 'A reader listed drafts'; exception when insufficient_privilege then null; end;
+  begin perform public.edit_story_note(1, '{x,y,z}', 'x'); assert false, 'A reader edited a draft'; exception when insufficient_privilege then null; end;
+  begin insert into public.editors values ('00000000-0000-0000-0000-000000000001'); assert false, 'A reader became an editor'; exception when insufficient_privilege then null; end;
+  begin update public.story_notes set status = 'approved'; assert false, 'A reader changed a note'; exception when insufficient_privilege then null; end;
+end $$;
+set test.uid = '00000000-0000-0000-0000-000000000002';
+do $$ begin
+  assert (select count(*) from public.story_note_drafts()) = 2, 'An editor sees every draft';
+  assert public.review_story_notes('{1}', 'approved') = 1;
+  assert (select count(*) from public.story_note_drafts()) = 1;
+end $$;
+reset role;
+set role anon;
+do $$ begin
+  assert (select array_agg(content_id) from public.story_notes) = array[1::bigint], 'Everyone sees approved notes only';
+  begin perform reviewed_by from public.story_notes; assert false, 'Readers can see who approved'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
 delete from auth.users;
 do $$ begin
   assert (select count(*) from public.reading_events) + (select count(*) from public.user_topic_affinity) = 0, 'Deleting an account leaves reading data behind';

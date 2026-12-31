@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getArticle, getArticles, peekArticle, readingMinutes, timeAgo, wordCount, type Article } from '../../src/content';
 import { getNamed } from '../../src/content/feeds';
+import { useNotes } from '../../src/content/notes';
 import { namesIn } from '../../src/content/names';
 import { useReading } from '../../src/intelligence/useReading';
 import { rank } from '../../src/intelligence/engine';
@@ -43,6 +44,7 @@ function Story({ id }: { id: number }) {
   const [panel, setPanel] = useState<Panel>();
   const [attempt, setAttempt] = useState(0);
   const saved = useSaved().some((item) => item.id === id);
+  const notes = useNotes(id);
   const reading = useReading(article, offerNotifications);
 
   useEffect(() => {
@@ -126,6 +128,12 @@ function Story({ id }: { id: number }) {
           </View>
           {article.image ? <View style={{ paddingHorizontal: GUTTER }}><Photo image={article.image} radius={24} ratio={article.image.width && article.image.height ? Math.max(1.2, article.image.width / article.image.height) : 16 / 9} /></View> : null}
           <View onLayout={(event) => { bodyTop.current = event.nativeEvent.layout.y; reading.onBodyLayout(event); }} style={{ paddingTop: 24, minHeight: 200 }}>
+            {article.html && notes ? (
+              <View style={[card, styles.points]}>
+                <T v="headline" accessibilityRole="header">Key points</T>
+                {notes.points.map((point) => <View key={point} style={{ flexDirection: 'row', gap: 16 }}><T c="amberText">•</T><T style={{ flex: 1 }}>{point}</T></View>)}
+              </View>
+            ) : null}
             {long ? (
               <Press accessibilityLabel="Jump to section" onPress={() => setPanel({ kind: 'sections' })} style={[card, styles.jump]}>
                 <Icon name="list" size={20} c="amberText" />
@@ -206,6 +214,7 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: GUTTER, paddingTop: 16, paddingBottom: 24, gap: 8 },
   topicLine: { flexDirection: 'row', gap: 16 },
   byline: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 2 },
+  points: { marginHorizontal: GUTTER, marginBottom: 24, padding: 16, gap: 8 },
   jump: { marginHorizontal: GUTTER, marginBottom: 24, paddingHorizontal: 16, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 16 },
   verdict: { marginHorizontal: GUTTER, padding: 16, gap: 16, marginTop: 8 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: GUTTER, marginTop: 24 },

@@ -56,8 +56,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with: { deno-version: v2.x }
-      - run: deno check --node-modules-dir=none --no-lock supabase/functions/news-notifier/index.ts
-      - run: deno test --node-modules-dir=none --no-lock --allow-env --allow-net supabase/tests/news-notifier.deno.ts
+      - run: deno check --node-modules-dir=none --no-lock supabase/functions/news-notifier/index.ts supabase/functions/story-notes/index.ts
+      - run: deno test --node-modules-dir=none --no-lock --allow-env --allow-net supabase/tests/news-notifier.deno.ts supabase/tests/story-notes.deno.ts
 
   security:
     name: Security (secrets, dependencies)

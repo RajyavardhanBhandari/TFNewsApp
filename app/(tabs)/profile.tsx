@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getSitePages, type SitePage } from '../../src/content';
+import { isEditor } from '../../src/content/notes';
 import { localDay, streak, topTopics } from '../../src/intelligence/engine';
 import { useBrain, useHistory } from '../../src/intelligence/store';
 import { supabase } from '../../src/lib/supabase';
@@ -22,13 +23,15 @@ export default function Profile() {
   const saved = useSaved();
   const passages = usePassages();
   const history = useHistory();
+  const [editor, setEditor] = useState(false);
   const [name, setName] = useState('');
   const [pages, setPages] = useState<SitePage[]>([]);
 
   useEffect(() => { getSitePages().then(setPages).catch(() => undefined); }, []);
   const userId = user?.id;
   useEffect(() => {
-    if (!userId) { setName(''); return; }
+    if (!userId) { setName(''); setEditor(false); return; }
+    isEditor().then(setEditor).catch(() => setEditor(false));
     supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle().then(({ data }) => setName(data?.display_name ?? ''), () => undefined);
   }, [userId]);
 
@@ -74,6 +77,7 @@ export default function Profile() {
             ) : <T v="small" c="muted">Your feed learns from what you spend time on. Read a few stories and your interests will show here.</T>}
         </Press>
 
+        {editor ? <><SectionTitle title="For editors" /><Row icon="checkmark-done-outline" label="Review key points" value="Approve AI drafts before readers see them" onPress={() => router.push('/account/review')} last /></> : null}
         <SectionTitle title="Your library" />
         <Row icon="bookmark-outline" label="Saved stories" value={saved.length ? `${saved.length} saved` : undefined} onPress={() => router.push('/saved')} />
         <Row icon="pencil-outline" label="Highlights" value={passages.length ? `${passages.length} kept` : undefined} onPress={() => router.push('/passages')} />

@@ -6,6 +6,7 @@
 - **Access:** row level security is on for every table, and each reader can reach only their own rows. CI applies every migration to an empty database and tries to break this.
 - **Sign-in:** PKCE, so a stolen link is useless without the phone that asked for it.
 - **Stories:** article HTML is turned into plain native text. Scripts never run.
+- **AI drafts:** the database shows drafts to editors only. The app cannot make anyone an editor. The model is told to treat a story as material, not instructions, and a person approves every draft.
 - **Service calls:** `news-notifier` checks its own secret, and sends nothing unless it is switched on.
 - **Deleting an account** removes its rows in every table.
 
@@ -13,7 +14,7 @@
 | Key | Where it belongs |
 | --- | --- |
 | Supabase publishable key | In the app. It is public by design. |
-| Supabase service role key, `NOTIFIER_SECRET`, `EXPO_ACCESS_TOKEN` | Supabase function secrets only |
+| Supabase service role key, `NOTIFIER_SECRET`, `NOTES_SECRET`, `ANTHROPIC_API_KEY`, `EXPO_ACCESS_TOKEN` | Supabase function secrets only |
 | Apple, Google and Firebase credentials | Expo and the provider only |
 
 This repository is public. If a secret is ever committed, replace the secret first, then clean up. Deleting the commit is not enough.

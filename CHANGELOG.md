@@ -7,6 +7,9 @@
 - TFN News Intelligence, with reasons, controls and an off switch
 - A brief of swipeable cards that ends: interested, not interested, skip and undo, with test stories to find new interests
 - Notifications name the real story, keep to the number a reader chose, and are offered only after a story has been read
+- Key points and summaries drafted by AI, with a review screen where editors approve one or all
+- Following companies, investors and founders, each with its own page
+- Listen, highlights, share pictures, collections, section jumps and Worth reading picks
 - Interests, saved stories, reading history, search, funding deals and offline reading
 - Two daily briefs, and a news alert service that is off by default
 - Tables for reading signals, with owner-only access

@@ -35,6 +35,12 @@ It all runs on the phone. For signed-in readers with learning on, a copy goes to
 - A card that was answered or skipped never comes back. TFN publishes one or two stories a day, so stories from the last seven days come first and then older ones, best match first.
 - Answers use the existing `right_swipe` and `left_swipe` signals. Undo takes the last one back on the phone and in the account.
 
+## Key points and summaries
+`story-notes` drafts three points and a 60-word summary for each new story with Claude. A draft goes to `story_notes`, and only editors can see it. In the app, an editor opens You, then "Review key points", and approves drafts one at a time or all at once. Names and numbers that are not in the story are flagged and listed first. Until a draft is approved, a story shows no key points and the brief uses the story's own opening sentences.
+
+## Following companies, investors and people
+TFN tags stories with names. `src/content/names.ts` tells names from subjects by checking that the story always writes them with capitals. A followed name is stored as an interest with the key `name_...`, so it needs no new table. The feed and the notifier match it against headlines and tags.
+
 ## Notifications
 | | Daily briefs | News alerts |
 | --- | --- | --- |

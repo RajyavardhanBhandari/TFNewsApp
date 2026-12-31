@@ -62,6 +62,13 @@ In Supabase, Authentication, URL Configuration, allow `tfn://auth/callback`. For
    $$);
    ```
 
+### Turn on AI key points
+This spends money on your Anthropic account for each new story, and needs a yes from the owner first.
+1. Apply the migrations. Make each editor an editor: `insert into public.editors (user_id) select id from auth.users where email = '...';`
+2. Save the function secrets `NOTES_SECRET` (long and random), `ANTHROPIC_API_KEY` and `NOTES_ENABLED=true`, then run `npx supabase@latest functions deploy story-notes`.
+3. Schedule it once an hour, in the same way as `news-notifier`, with the header `x-notes-secret`.
+4. To stop, set `NOTES_ENABLED=false`. Approved notes stay visible.
+
 **Stop at once:** set `NOTIFIER_ENABLED=false`, or run `select cron.unschedule('news-notifier');`.
 
 ## Move the website to a new domain
