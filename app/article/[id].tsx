@@ -5,7 +5,7 @@ import { getArticle, getArticles, peekArticle, readingMinutes, timeAgo, type Art
 import { useReading } from '../../src/intelligence/useReading';
 import { rank } from '../../src/intelligence/engine';
 import { brain, track } from '../../src/intelligence/store';
-import { topicsOf } from '../../src/intelligence/topics';
+import { isNoise, topicsOf } from '../../src/intelligence/topics';
 import { useSaved } from '../../src/library/saved';
 import { GUTTER } from '../../src/theme';
 import { useCard } from '../../src/ui/light';
@@ -93,7 +93,7 @@ function Story({ id }: { id: number }) {
               {article.html ? <T v="meta" c="muted">{readingMinutes(article.html)} min read</T> : null}
             </View>
           </View>
-          {article.image ? <View style={{ paddingHorizontal: GUTTER }}><Photo image={article.image} full radius={24} ratio={article.image.width && article.image.height ? Math.max(1.2, article.image.width / article.image.height) : 16 / 9} /></View> : null}
+          {article.image ? <View style={{ paddingHorizontal: GUTTER }}><Photo image={article.image} radius={24} ratio={article.image.width && article.image.height ? Math.max(1.2, article.image.width / article.image.height) : 16 / 9} /></View> : null}
           <View onLayout={reading.onBodyLayout} style={{ paddingTop: 24, minHeight: 200 }}>
             {article.html ? <ArticleBody html={article.html} title={article.title} /> : <FeedSkeleton lead={false} />}
           </View>
@@ -111,14 +111,8 @@ function Story({ id }: { id: number }) {
               </View>
               {article.tags.length ? (
                 <View style={styles.tags}>
-                  {article.tags.slice(0, 8).map((tag) => <Chip key={tag.id} label={tag.name} onPress={() => router.push({ pathname: '/topic/[id]', params: { id: `t${tag.id}`, name: tag.name, slug: tag.slug } })} />)}
+                  {article.tags.filter((tag) => tag.id && !isNoise(tag.slug)).slice(0, 8).map((tag) => <Chip key={tag.id} label={tag.name} onPress={() => router.push({ pathname: '/topic/[id]', params: { id: `t${tag.id}`, name: tag.name, slug: tag.slug } })} />)}
                 </View>
-              ) : null}
-              {article.author?.bio ? (
-                <Press accessibilityRole="link" onPress={() => router.push({ pathname: '/author/[id]', params: { id: String(article.author!.id), name: article.author!.name } })} style={styles.author}>
-                  <T v="headline">{article.author.name}</T>
-                  <T v="small" c="muted" numberOfLines={3}>{article.author.bio}</T>
-                </Press>
               ) : null}
               {related.length ? (
                 <>
@@ -140,5 +134,4 @@ const styles = StyleSheet.create({
   byline: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 2 },
   verdict: { marginHorizontal: GUTTER, padding: 16, gap: 16, marginTop: 8 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: GUTTER, marginTop: 24 },
-  author: { paddingHorizontal: GUTTER, marginTop: 24, gap: 4 },
 });

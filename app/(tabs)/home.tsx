@@ -2,7 +2,8 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { findDeals, getCategories, type Category } from '../../src/content';
-import { interestFor, type FeedSource } from '../../src/content/feeds';
+import type { FeedSource } from '../../src/content/feeds';
+import { mergeSections } from '../../src/intelligence/sections';
 import { useHistory, useOpened } from '../../src/intelligence/store';
 import { useTopicUpdates } from '../../src/notifications/updates';
 import { GUTTER } from '../../src/theme';
@@ -30,8 +31,9 @@ export default function Home() {
   // Followed sections come first, then the website's biggest ones. The rest live in Discover.
   const sections = useMemo<Section[]>(() => {
     const follows = new Set(interests.map((item) => item.key));
-    const ordered = [...categories.filter((item) => follows.has(interestFor(item).key)), ...categories.filter((item) => !follows.has(interestFor(item).key))];
-    return [...FIXED, ...ordered.slice(0, 10).map((item) => ({ key: `c${item.id}`, label: item.name, source: { kind: 'category' as const, id: item.id } }))];
+    const all = mergeSections(categories);
+    const ordered = [...all.filter((item) => follows.has(item.key)), ...all.filter((item) => !follows.has(item.key))];
+    return [...FIXED, ...ordered.slice(0, 10).map((item) => ({ key: item.key, label: item.label, source: { kind: 'category' as const, id: item.ids } }))];
   }, [categories, interests]);
   const section = sections.find((item) => item.key === active) ?? sections[0];
 

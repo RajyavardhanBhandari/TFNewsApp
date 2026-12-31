@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { timeAgo } from '../content/text';
 import type { Deal as DealOf } from '../content/deals';
@@ -16,12 +17,15 @@ export function useOpenStory() {
   return (article: Article) => router.push({ pathname: '/article/[id]', params: { id: String(article.id) } });
 }
 
-export function Photo({ image, ratio, radius = 8, width = '100%', full, fill }: { image?: ArticleImage; ratio: number; fill?: boolean; radius?: number; width?: number | `${number}%`; full?: boolean }) {
+export function Photo({ image, ratio, radius = 8, width = '100%', fill }: { image?: ArticleImage; ratio: number; fill?: boolean; radius?: number; width?: number | `${number}%`}) {
   const colors = useColors();
+  const [broken, setBroken] = useState<string>();
+  const small = image && (typeof width === 'number' && width <= 100 ? image.thumbUrl : image.cardUrl);
+  const uri = image && (small === broken ? image.url : small);
   return (
     <View style={{ width, ...(fill ? { flex: 1 } : { aspectRatio: ratio }), borderRadius: radius, overflow: 'hidden', backgroundColor: colors.placeholder, alignItems: 'center', justifyContent: 'center' }}>
       {image
-        ? <Image source={{ uri: full ? image.url : image.cardUrl }} accessibilityLabel={image.alt} contentFit="cover" transition={150} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
+        ? <Image source={{ uri }} onError={() => setBroken(small)} accessibilityLabel={image.alt} contentFit="cover" transition={150} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
         : <T c="muted" style={{ fontFamily: fonts.mark }}>TFN</T>}
     </View>
   );
@@ -60,7 +64,7 @@ export function LeadStory(props: StoryProps) {
   return (
     <View style={styles.lead}>
       <Press accessibilityRole="link" accessibilityLabel={article.title} onPress={() => open(article)} onLongPress={() => openStoryMenu(article, props.reason, props.onHide)}>
-        <Photo image={article.image} ratio={4 / 3} radius={24} />
+        <Photo image={article.image} ratio={16 / 9} radius={24} />
       </Press>
       <Glass floating radius={24} style={styles.leadPane}>
         <Press importantForAccessibility="no-hide-descendants" onPress={() => open(article)} style={{ gap: 8 }}>
@@ -148,7 +152,7 @@ const styles = StyleSheet.create({
   storyRow: { marginHorizontal: GUTTER, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 16 },
   storyCopy: { flex: 1, minHeight: 96, justifyContent: 'space-between', gap: 8 },
   deal: { width: 144, paddingRight: 16, gap: 4 },
-  amount: { fontFamily: fonts.heavy, fontSize: SIZE.lead, lineHeight: 28, letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
+  amount: { fontFamily: fonts.heavy, fontSize: SIZE.lead, lineHeight: 28, letterSpacing: -0.4 },
   dealRow: { marginHorizontal: GUTTER, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 16 },
   continue: { marginHorizontal: GUTTER, marginBottom: 24, padding: 16, flexDirection: 'row', gap: 16, alignItems: 'center' },
 });

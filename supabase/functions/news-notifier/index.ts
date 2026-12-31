@@ -19,20 +19,20 @@ async function sameSecret(given: string, expected: string): Promise<boolean> {
   return a.reduce((difference, byte, index) => difference | (byte ^ b[index]), 0) === 0;
 }
 
-type WpPost = { id: number; date_gmt: string; title?: { rendered?: string }; _embedded?: { "wp:term"?: { name: string; slug: string; taxonomy: string }[][] } };
+type WpPost = { id: number; date_gmt: string; title?: { rendered?: string }; class_list?: string[] | Record<string, string> };
 
 async function latestStories(now: number): Promise<Story[]> {
   const url = new URL("/wp-json/wp/v2/posts", env("TFN_SITE_URL") || "https://thefoundernation.com");
   url.searchParams.set("per_page", "30");
-  url.searchParams.set("_embed", "wp:term");
-  url.searchParams.set("_fields", "id,date_gmt,title,_links,_embedded");
+  // Sections and tags arrive as class names. Embedding them would send megabytes on every run.
+  url.searchParams.set("_fields", "id,date_gmt,title,class_list");
   const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error(`WordPress answered ${response.status}`);
   const text = (html = "") => decodeHTML(html.replace(/<[^>]*>/g, "")).trim();
   return ((await response.json()) as WpPost[]).map((post) => {
-    const terms = (post._embedded?.["wp:term"] ?? []).flat();
-    const of = (taxonomy: string) => terms.filter((term) => term.taxonomy === taxonomy).map((term) => ({ name: text(term.name), slug: term.slug }));
-    return { id: post.id, title: text(post.title?.rendered), publishedAt: `${post.date_gmt}Z`, categories: of("category"), tags: of("post_tag") };
+    const of = (prefix: string) => Object.values(post.class_list ?? {}).filter((name) => name.startsWith(prefix))
+      .map((name) => name.slice(prefix.length)).map((slug) => ({ name: slug.replace(/-/g, " "), slug }));
+    return { id: post.id, title: text(post.title?.rendered), publishedAt: `${post.date_gmt}Z`, categories: of("category-"), tags: of("tag-") };
   }).filter((story) => story.title && now - new Date(story.publishedAt).getTime() < MAX_AGE_MS);
 }
 

@@ -10,7 +10,8 @@ import { getArticles, getCategories } from './wordpress';
 export type FeedSource =
   | { kind: 'forYou' }
   | { kind: 'latest' }
-  | { kind: 'category' | 'tag' | 'author'; id: number }
+  | { kind: 'category'; id: number | string }
+  | { kind: 'tag' | 'author'; id: number }
   | { kind: 'search'; query: string }
   | { kind: 'following'; keys: string[] };
 

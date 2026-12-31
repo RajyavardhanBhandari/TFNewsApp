@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBlocks } from '../src/content/blocks';
 import { parseDeal } from '../src/content/deals';
+import { imageFrom, tagSlugs } from '../src/content/light';
+import { mergeSections } from '../src/intelligence/sections';
 import { briefFrom, cleanExcerpt, plainText, timeAgo } from '../src/content/text';
 import { NOW, story } from './fixtures';
 
@@ -56,4 +58,16 @@ test('article HTML becomes native blocks, without scripts or share widgets', () 
   assert.deepEqual((blocks[2] as { items: { depth: number }[] }).items.map((item) => item.depth), [0, 0, 1]);
   assert.equal((blocks[3] as { caption?: string }).caption, 'The team');
   assert.deepEqual((blocks[7] as { inlines: unknown }).inlines, [{ text: 'bad link' }]);
+});
+
+test('light lists give small photos, safe addresses and tags', () => {
+  const image = imageFrom({ url: 'https://x.test/a-₹50-1024x576.png', width: 1024, height: 576 });
+  assert.equal(image?.thumbUrl, 'https://x.test/a-%E2%82%B950-300x200.png');
+  assert.equal(image?.cardUrl, 'https://x.test/a-%E2%82%B950-768x432.png');
+  assert.deepEqual(tagSlugs(['post', 'category-funding', 'tag-elevation-capital']), ['elevation-capital']);
+});
+
+test('sections about one subject are merged and placement sections are left out', () => {
+  const list = [['Just In', 'just-in'], ['Funding News', 'funding-news'], ['Funding', 'funding']].map(([name, slug], index) => ({ id: index + 1, name, slug }));
+  assert.deepEqual(mergeSections(list), [{ key: 'funding', label: 'Funding', ids: '2,3' }]);
 });

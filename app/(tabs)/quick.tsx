@@ -31,7 +31,7 @@ export default function Quick() {
     if (reset) { page.current = 0; more.current = true; }
     setError('');
     try {
-      const result = await getArticles({ page: page.current + 1, perPage: 20, withBody: true, refresh: reset });
+      const result = await getArticles({ page: page.current + 1, perPage: 10, withBody: true, refresh: reset });
       page.current += 1;
       more.current = result.hasNextPage;
       const { interests } = preferences.get();
@@ -114,7 +114,8 @@ function Card({ item, height, onNext }: { item: Ranked; height: number; onNext: 
     <View style={{ height, paddingHorizontal: GUTTER, paddingVertical: 8 }}>
       <View style={[card, styles.card]}>
         <Press accessibilityRole="link" accessibilityLabel={article.title} onPress={() => open(article)} style={{ flex: 1, overflow: 'hidden' }}>
-          <View style={{ height: Math.round(height * (roomy ? 0.3 : 0.22)) }}><Photo image={article.image} ratio={0} radius={0} fill /></View>
+          {/* TFN photos carry words, so show them whole wherever there is room. */}
+          {roomy ? <Photo image={article.image} ratio={16 / 9} radius={0} /> : <View style={{ height: Math.round(height * 0.22) }}><Photo image={article.image} ratio={0} radius={0} fill /></View>}
           <View style={styles.copy}>
             <StoryMeta article={article} />
             <T v="lead" numberOfLines={4}>{article.title}</T>

@@ -1,5 +1,5 @@
-export type Image = { url: string; cardUrl: string; alt?: string; width?: number; height?: number };
-export type Author = { id: number; name: string; slug?: string; avatar?: string; bio?: string };
+export type Image = { url: string; cardUrl: string; thumbUrl: string; alt?: string; width?: number; height?: number };
+export type Author = { id: number; name: string; slug?: string };
 export type Category = { id: number; name: string; slug: string; description?: string; parent?: number; count?: number };
 export type Tag = { id: number; name: string; slug: string };
 

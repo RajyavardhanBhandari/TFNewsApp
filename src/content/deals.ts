@@ -31,7 +31,7 @@ export function parseDeal<A extends Story>(article: A): Deal<A> | null {
   return {
     article,
     company,
-    amount: `${symbol}${amount[2]} ${UNITS[amount[3].toLowerCase()] ?? amount[3]}`,
+    amount: `${symbol}${amount[2]} ${UNITS[amount[3].toLowerCase()] ?? amount[3]}`.replace(/ K$/, 'K'),
     round: round ? round.toLowerCase().replace(/\bipo\b/, 'IPO').replace(/^\w/, (c) => c.toUpperCase()).replace(/(series )([a-h])/i, (_, s, l) => `${s}${l.toUpperCase()}`) : undefined,
   };
 }

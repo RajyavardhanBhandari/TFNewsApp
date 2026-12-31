@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { findDeals, getArticles, getCategories, type Article } from '../src/content';
+import { mergeSections } from '../src/intelligence/sections';
 import { GUTTER, useColors } from '../src/theme';
 import { BackBar, FeedSkeleton, List, Notice, Page, T } from '../src/ui/core';
 import { DealRow } from '../src/ui/stories';
@@ -15,8 +16,8 @@ export default function Deals() {
   const load = useCallback(async (next: number) => {
     setState((current) => ({ ...current, loading: true, error: undefined }));
     try {
-      const funding = (await getCategories().catch(() => [])).find((item) => /^(startup-)?funding(-news)?$/.test(item.slug));
-      const result = await getArticles({ page: next, perPage: 40, categoryId: funding?.id });
+      const funding = mergeSections(await getCategories().catch(() => [])).find((item) => item.key === 'funding');
+      const result = await getArticles({ page: next, perPage: 40, categoryId: funding?.ids });
       setArticles((current) => (next === 1 ? result.items : [...current, ...result.items]));
       setPage(next);
       setState({ loading: false, more: result.hasNextPage });
