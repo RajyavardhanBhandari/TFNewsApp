@@ -52,7 +52,7 @@ export function planNotifications({ now, prefs, topics, morningHour, eveningHour
       // They are here right now, so the next hour does not need a reminder. The nudge replaces a brief close to it.
       if (time < now + HOUR || (nudge && Math.abs(time - nudge.at) < 3 * HOUR)) continue;
       const topic = topics.length ? topics[(day * 2 + (slot === 'evening' ? 1 : 0)) % topics.length] : undefined;
-      planned.push({ id: `tfn-${slot}-${day}`, at: time, url: slot === 'morning' ? '/quick' : '/home', ...briefMessage(slot, new Date(time), topic) });
+      planned.push({ id: `tfn-${slot}-${day}`, at: time, url: slot === 'morning' ? '/brief' : '/home', ...briefMessage(slot, new Date(time), topic) });
     }
   }
   return planned.sort((a, b) => a.at - b.at);

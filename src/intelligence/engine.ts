@@ -52,7 +52,7 @@ export function readQuality(ms: number, depth: number, expectedMs: number): numb
 
 function strength(signal: Signal): number {
   switch (signal.type) {
-    // Slowing down on a card is a weak hint, and reading a Quick card a slightly better one.
+    // Slowing down on a card is a weak hint, and reading a brief card a slightly better one.
     // Past 40 seconds the phone was probably just put down.
     case 'impression': return signal.ms < 3_500 ? 0 : signal.ms >= 9_000 && signal.ms < 40_000 ? 0.5 : 0.15;
     case 'open': return 0.6;

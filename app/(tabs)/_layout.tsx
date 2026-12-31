@@ -11,9 +11,9 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>
 
 const TABS: Record<string, { title: string; icon: IconName; active: IconName }> = {
   home: { title: 'Home', icon: 'home-outline', active: 'home' },
-  quick: { title: 'Quick', icon: 'flash-outline', active: 'flash' },
-  discover: { title: 'Discover', icon: 'compass-outline', active: 'compass' },
-  radar: { title: 'Radar', icon: 'radio-outline', active: 'radio' },
+  brief: { title: 'Brief', icon: 'flash-outline', active: 'flash' },
+  deals: { title: 'Deals', icon: 'cash-outline', active: 'cash' },
+  explore: { title: 'Explore', icon: 'search-outline', active: 'search' },
   profile: { title: 'You', icon: 'person-outline', active: 'person' },
 };
 const HEIGHT = 64;

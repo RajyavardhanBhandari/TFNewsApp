@@ -12,7 +12,7 @@ import { DealStrip, StoryRow } from '../../src/ui/stories';
 
 type Data = { articles: Article[]; categories: Category[]; tags: Tag[]; mostRead: Article[] };
 
-export default function Discover() {
+export default function Explore() {
   const colors = useColors();
   const card = useCard();
   const router = useRouter();
@@ -32,7 +32,7 @@ export default function Discover() {
       const known = new Map([...recent.items, ...extra].map((item) => [item.id, item]));
       setData({ articles: recent.items, categories, tags, mostRead: popular.slice(0, 5).flatMap((id) => known.get(id) ?? []) });
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Discover could not be loaded.');
+      setError(problem instanceof Error ? problem.message : 'Explore could not be loaded.');
     } finally {
       setRefreshing(false);
     }
@@ -54,12 +54,12 @@ export default function Discover() {
       <Scroll
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(true); }} tintColor={colors.amber} colors={[colors.amber]} />}
       >
-        <T v="title" accessibilityRole="header" style={styles.title}>Discover</T>
+        <T v="title" accessibilityRole="header" style={styles.title}>Explore</T>
         <Press accessibilityRole="search" accessibilityLabel="Search TFN" onPress={() => router.push('/search')} style={[card, styles.search]}>
           <Icon name="search" size={19} c="muted" />
           <T c="muted">Search startups, founders, topics</T>
         </Press>
-        {error && !data ? <Notice icon="cloud-offline-outline" title="Discover didn’t load" body={error} action="Try again" onAction={() => void load(true)} /> : null}
+        {error && !data ? <Notice icon="cloud-offline-outline" title="Explore didn’t load" body={error} action="Try again" onAction={() => void load(true)} /> : null}
         {!data && !error ? <FeedSkeleton lead={false} /> : null}
         {data ? (
           <>

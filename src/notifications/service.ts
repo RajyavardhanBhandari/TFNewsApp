@@ -107,7 +107,7 @@ export const CATEGORIES = [
   { key: 'breaking', label: 'Breaking news', description: 'Only the big ones' },
   { key: 'important', label: 'Editors’ picks', description: 'Stories the TFN team thinks you should not miss' },
   { key: 'funding', label: 'Funding', description: 'New rounds and who backed them' },
-  { key: 'radar', label: 'Topics you follow', description: 'New stories on your Radar' },
+  { key: 'radar', label: 'Topics you follow', description: 'New stories as they are published' },
   { key: 'personalized', label: 'Picked for you', description: 'Based on what you read' },
 ] as const;
 export type CategoryKey = (typeof CATEGORIES)[number]['key'];

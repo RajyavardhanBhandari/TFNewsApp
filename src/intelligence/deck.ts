@@ -1,22 +1,22 @@
 import type { Article } from '../content/types';
 import { rank, type Brain, type Ranked } from './engine';
 
-/** What Quick remembers: cards already dealt with, and how many so far. */
-export type QuickLog = { done: Record<string, number>; dealt: number };
-export const emptyLog = (): QuickLog => ({ done: {}, dealt: 0 });
+/** What the brief remembers: cards already dealt with, and how many so far. */
+export type BriefLog = { done: Record<string, number>; dealt: number };
+export const emptyLog = (): BriefLog => ({ done: {}, dealt: 0 });
 
 export const NEW_MS = 7 * 86_400_000;
 const REMEMBER = 1_000;
 
 export const isNew = (article: Article, now: number) => now - new Date(article.publishedAt).getTime() < NEW_MS;
 
-export function markDone(log: QuickLog, id: number, now: number): QuickLog {
+export function markDone(log: BriefLog, id: number, now: number): BriefLog {
   const entries = Object.entries<number>({ ...log.done, [id]: now });
   const done = entries.length > REMEMBER ? entries.sort((a, b) => b[1] - a[1]).slice(0, REMEMBER - 100) : entries;
   return { done: Object.fromEntries(done), dealt: log.dealt + 1 };
 }
 
-type Deal = { stories: Article[]; log: QuickLog; brain: Brain; interests: string[]; now: number; keep?: Ranked };
+type Deal = { stories: Article[]; log: BriefLog; brain: Brain; interests: string[]; now: number; keep?: Ranked };
 
 /** The cards still to come: this week's stories first, then older ones, each ordered for this reader. */
 export function deal({ stories, log, brain, interests, now, keep }: Deal): Ranked[] {

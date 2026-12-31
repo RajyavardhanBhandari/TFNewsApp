@@ -14,7 +14,7 @@ No story is copied into Supabase. The database only knows story numbers.
 ## Content
 `src/content/wordpress.ts` is the only file that talks to WordPress.
 - **Lists are light.** They ask for headline, summary, section numbers and photo address: about 58 KB for 40 stories. Asking WordPress to embed the same details costs 6.8 MB.
-- **A full story is fetched when it is opened.** Quick is the exception. It fetches the text of the next few cards, and their short text is the story's own opening sentences.
+- **A full story is fetched when it is opened.** The brief is the exception. It fetches the text of the next few cards, and their short text is the story's own opening sentences.
 - **Photos.** Rows ask for the 300×200 copy and larger cards for the 768-pixel copy. If a copy is missing, the app uses the larger photo.
 - **Offline.** The last good answer for each first page and each opened story is kept on the phone.
 - **Article HTML** becomes a small set of native blocks. Scripts, forms and plugin furniture are dropped.
@@ -29,7 +29,7 @@ No story is copied into Supabase. The database only knows story numbers.
 
 It all runs on the phone. For signed-in readers with learning on, a copy goes to `reading_events` and `user_topic_affinity`, so a new phone starts warm.
 
-### Quick
+### Brief
 `src/intelligence/deck.ts` deals the cards. Swipe right for interested, left for not interested, up for the next one, and tap to read in full.
 - Each answer reorders the cards that follow. The card already showing underneath stays put.
 - A card that was answered or skipped never comes back. TFN publishes one or two stories a day, so stories from the last seven days come first and then older ones, best match first.

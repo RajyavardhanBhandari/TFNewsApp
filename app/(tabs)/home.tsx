@@ -10,12 +10,14 @@ import { GUTTER } from '../../src/theme';
 import { Icon, IconButton, Page, Scroll, Press, SectionTitle, SignalLine, T, Wordmark } from '../../src/ui/core';
 import { useCard } from '../../src/ui/light';
 import { ContinueCard, DealStrip } from '../../src/ui/stories';
+import { Following } from '../../src/ui/Following';
 import { StoryFeed } from '../../src/ui/StoryFeed';
 import { usePreferences } from '../../src/user/preferences';
 
 type Section = { key: string; label: string; source: FeedSource };
 const FIXED: Section[] = [
   { key: 'forYou', label: 'For you', source: { kind: 'forYou' } },
+  { key: 'following', label: 'Following', source: { kind: 'latest' } },
   { key: 'latest', label: 'Latest', source: { kind: 'latest' } },
 ];
 
@@ -28,7 +30,7 @@ export default function Home() {
 
   useEffect(() => { getCategories().then(setCategories).catch(() => undefined); }, []);
 
-  // Followed sections come first, then the website's biggest ones. The rest live in Discover.
+  // Followed sections come first, then the website's biggest ones. The rest live in Explore.
   const sections = useMemo<Section[]>(() => {
     const follows = new Set(interests.map((item) => item.key));
     const all = mergeSections(categories);
@@ -42,7 +44,6 @@ export default function Home() {
       <>
       <View style={styles.header}>
         <View style={{ flex: 1 }}><Wordmark /></View>
-        <IconButton name="search" label="Search" onPress={() => router.push('/search')} />
         <IconButton name="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/notifications')} />
       </View>
       <View>
@@ -60,7 +61,9 @@ export default function Home() {
       </View>
       </>
     )}>
-      {section.key === 'forYou' ? <ForYou key="forYou" onLatest={() => setActive('latest')} /> : <StoryFeed key={section.key} source={section.source} />}
+      {section.key === 'forYou' ? <ForYou key="forYou" onLatest={() => setActive('latest')} />
+        : section.key === 'following' ? <Following key="following" />
+          : <StoryFeed key={section.key} source={section.source} />}
     </Page>
   );
 }
@@ -80,7 +83,7 @@ function ForYou({ onLatest }: { onLatest: () => void }) {
     <StoryFeed
       source={FOR_YOU}
       header={(items) => (items.length ? (
-        <Press accessibilityLabel={`${greeting}. Short stories in Quick.`} onPress={() => router.push('/quick')} style={[card, styles.quick]}>
+        <Press accessibilityLabel={`${greeting}. Opens your brief.`} onPress={() => router.push('/brief')} style={[card, styles.brief]}>
           <Icon name="flash" size={20} c="amberText" />
           <View style={{ flex: 1 }}>
             <T v="label">{greeting}</T>
@@ -114,6 +117,6 @@ function ForYou({ onLatest }: { onLatest: () => void }) {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER, paddingRight: 8, height: 56 },
   tab: { minHeight: 48, justifyContent: 'flex-end', gap: 8 },
-  quick: { marginHorizontal: GUTTER, marginTop: 8, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  brief: { marginHorizontal: GUTTER, marginTop: 8, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
   deals: { marginHorizontal: GUTTER, marginBottom: 24, paddingBottom: 16, overflow: 'hidden' },
 });

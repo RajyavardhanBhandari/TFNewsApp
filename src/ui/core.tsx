@@ -70,7 +70,7 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
 
 /**
  * The line and dot under the TFN wordmark, used wherever something is measured:
- * how far you have read, how strongly you follow a topic, where you are in Quick.
+ * how far you have read, how strongly you follow a topic, how much of a new reader’s set-up is done.
  */
 export function SignalLine({ progress, height = 3, track = true, animated = false, style }: { progress: number; height?: number; track?: boolean; animated?: boolean; style?: StyleProp<ViewStyle> }) {
   const colors = useColors();

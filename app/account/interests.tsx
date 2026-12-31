@@ -6,7 +6,7 @@ export default function Interests() {
   return (
     <Page bar={<BackBar title="Topics you follow" />}>
       <Scroll contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 16 }}>
-        <T c="muted">These shape your feed, fill your Radar and decide which notifications you get. Changes save as you tap.</T>
+        <T c="muted">These shape your feed, fill Following on Home and decide which notifications you get. Changes save as you tap.</T>
         <TopicPicker full />
       </Scroll>
     </Page>

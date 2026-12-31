@@ -79,7 +79,8 @@ export default function Profile() {
         <SectionTitle title="Preferences" />
         <Row icon="radio-outline" label="Topics you follow" value={interests.length ? interests.slice(0, 3).map((item) => item.label).join(', ') + (interests.length > 3 ? ` and ${interests.length - 3} more` : '') : 'None yet'} onPress={() => router.push('/account/interests')} />
         <Row icon="notifications-outline" label="Notifications" value={notifications.enabled ? 'On' : 'Off'} onPress={() => router.push('/account/notifications')} />
-        <Row icon="contrast-outline" label="Appearance and account" onPress={() => router.push('/account/settings')} last />
+        <Row icon="contrast-outline" label="Appearance" value="Theme and text size" onPress={() => router.push('/account/appearance')} />
+        <Row icon="person-outline" label="Account" value={user ? 'Edit profile, sign out' : 'Sign in or create account'} onPress={() => router.push('/account/settings')} last />
 
         {pages.length ? (
           <>

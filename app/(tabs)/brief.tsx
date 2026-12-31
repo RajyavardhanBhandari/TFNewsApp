@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { AccessibilityInfo, Animated, PanResponder, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { briefFrom, getArticles, type Article } from '../../src/content';
-import { deal, emptyLog, isNew, markDone, type QuickLog } from '../../src/intelligence/deck';
+import { deal, emptyLog, isNew, markDone, type BriefLog } from '../../src/intelligence/deck';
 import type { Ranked } from '../../src/intelligence/engine';
 import { answer, brain, track } from '../../src/intelligence/store';
 import { persisted } from '../../src/lib/store';
@@ -17,12 +17,12 @@ import { preferences, usePreferences } from '../../src/user/preferences';
 type Choice = 'more' | 'less' | 'skip';
 type Handle = { leave: (choice: Choice) => void };
 
-const quickLog = persisted<QuickLog>('tfn:quick:v1', emptyLog());
+const briefLog = persisted<BriefLog>('tfn:brief:v1', emptyLog());
 const AHEAD = 4;
 const PAGE = 40;
 
-/** Quick reads: one short story at a time. Every answer teaches the feed. */
-export default function Quick() {
+/** The brief: one short story at a time, with an end. Every answer teaches the feed. */
+export default function Brief() {
   const router = useRouter();
   const { learning } = usePreferences();
   const [cards, setCards] = useState<Ranked[]>([]);
@@ -43,14 +43,14 @@ export default function Quick() {
   const asked = useRef(new Set<number>());
 
   const order = useCallback((keep?: Ranked) => deal({
-    stories: pool.current, log: quickLog.get(), brain: brain.get(), interests: preferences.get().interests.map((item) => item.key), now: Date.now(), keep,
+    stories: pool.current, log: briefLog.get(), brain: brain.get(), interests: preferences.get().interests.map((item) => item.key), now: Date.now(), keep,
   }), []);
 
   const load = useCallback(async (refresh = false) => {
     if (busy.current) return;
     busy.current = true;
     try {
-      await Promise.all([quickLog.ready, brain.ready, preferences.ready]);
+      await Promise.all([briefLog.ready, brain.ready, preferences.ready]);
       if (refresh) { page.current = 0; more.current = true; pool.current = []; }
       // Lists are light, so look far enough back for a real choice.
       let waiting = 0;
@@ -92,15 +92,15 @@ export default function Quick() {
   const commit = (choice: Choice) => {
     if (!current) return;
     const { article, reason } = current;
-    const log = quickLog.get();
+    const log = briefLog.get();
     let takeBack: (() => void) | undefined;
     if (choice === 'skip') track({ type: 'impression', article, ms: Date.now() - since.current });
     else {
       takeBack = answer(choice, article, reason?.kind === 'explore');
       setAnswered((count) => count + 1);
     }
-    quickLog.set(markDone(log, article.id, Date.now()));
-    setUndo({ item: current, back: () => { takeBack?.(); quickLog.set(log); } });
+    briefLog.set(markDone(log, article.id, Date.now()));
+    setUndo({ item: current, back: () => { takeBack?.(); briefLog.set(log); } });
     since.current = Date.now();
     // The card underneath is already in view, so it stays. The rest follow the new answer.
     const next = order(cards[1]);
@@ -134,14 +134,14 @@ export default function Quick() {
   return (
     <Page padded bar={(
       <View style={styles.top}>
-        <T v="section" accessibilityRole="header" style={{ flex: 1 }}>Quick</T>
+        <T v="section" accessibilityRole="header" style={{ flex: 1 }}>Brief</T>
         {current ? <T v="meta" c="muted">{left ? `${left} new` : 'Older stories'}</T> : null}
         {undo ? <IconButton name="arrow-undo-outline" label="Undo last card" onPress={takeBack} /> : null}
       </View>
     )}>
       <View style={{ flex: 1 }} onLayout={(event) => setHeight(Math.round(event.nativeEvent.layout.height))}>
         {state === 'loading' ? <FeedSkeleton /> : null}
-        {state === 'error' ? <Notice icon="cloud-offline-outline" title="Quick didn’t load" body={error} action="Try again" onAction={() => { setState('loading'); void load(true); }} /> : null}
+        {state === 'error' ? <Notice icon="cloud-offline-outline" title="Your brief didn’t load" body={error} action="Try again" onAction={() => { setState('loading'); void load(true); }} /> : null}
         {caughtUp || (state === 'ready' && !first) ? (
           <Notice
             icon="checkmark-done-outline" title="You’re up to date"
