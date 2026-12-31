@@ -1,47 +1,35 @@
-import { useEffect, useState } from 'react';
-import { Redirect } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { Screen } from '../../src/components/Screen';
-import { useAppTheme } from '../../src/theme';
-import { handleAuthCallback } from '../../src/user/oauth';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { useColors } from '../../src/theme';
+import { Notice, Page, T } from '../../src/ui/core';
+import { completeSignIn } from '../../src/user/account';
 
-export default function AuthCallbackScreen() {
-  const theme = useAppTheme();
-  const [done, setDone] = useState(false);
+/** Where OAuth, email confirmation and password reset links land. */
+export default function Callback() {
+  const router = useRouter();
+  const colors = useColors();
+  const linked = Linking.useLinkingURL();
+  const url = Platform.OS === 'web' ? window.location.href : linked;
   const [error, setError] = useState('');
+  const started = useRef(false);
 
   useEffect(() => {
-    let active = true;
-    const run = async () => {
-      try {
-        const url = await Linking.getInitialURL();
-        if (url) await handleAuthCallback(url);
-        if (active) setDone(true);
-      } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : 'Authentication could not be completed.');
-      }
-    };
-    run();
-    return () => { active = false; };
-  }, []);
-
-  if (done) return <Redirect href="/" />;
+    // A one-time code can be exchanged only once.
+    if (!url || started.current) return;
+    started.current = true;
+    completeSignIn(url)
+      .then(() => router.replace(/[?&]next=%2Fauth%2Fnew-password/i.test(url) ? '/auth/new-password' : '/'))
+      .catch((problem: Error) => setError(problem.message));
+  }, [router, url]);
 
   return (
-    <Screen>
-      <View style={styles.wrap}>
-        <Text style={[styles.title, { color: theme.colors.text }]}>Signing you in</Text>
-        <Text style={[styles.body, { color: error ? '#C62828' : theme.colors.mutedText }]}>
-          {error || 'Completing your secure TFN sign-in…'}
-        </Text>
+    <Page padded>
+      <View style={{ flex: 1, justifyContent: 'center' }}>
+        {error ? <Notice icon="link-outline" title="That link didn’t work" body={error} action="Back to sign in" onAction={() => router.replace('/auth')} second="Go to Home" onSecond={() => router.replace('/')} />
+          : <View style={{ alignItems: 'center', gap: 16 }}><ActivityIndicator color={colors.amber} /><T c="muted">Signing you in</T></View>}
       </View>
-    </Screen>
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { maxWidth: 520, width: '100%', alignSelf: 'center', paddingTop: 80 },
-  title: { fontSize: 32, fontWeight: '800' },
-  body: { fontSize: 16, lineHeight: 24, marginTop: 10 },
-});

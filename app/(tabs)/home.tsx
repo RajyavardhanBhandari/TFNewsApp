@@ -1,24 +1,117 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppHeader } from '../../src/components/AppHeader';
-import { ArticleCard } from '../../src/components/ArticleCard';
-import { Screen } from '../../src/components/Screen';
-import { getArticles } from '../../src/content';
-import { enrichHomeContent, getHomeContent, type HomeContent } from '../../src/content/home';
-import { useAppTheme } from '../../src/theme';
+import { useEffect, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { findDeals, getCategories, type Category } from '../../src/content';
+import { interestFor, type FeedSource } from '../../src/content/feeds';
+import { useHistory, useOpened } from '../../src/intelligence/store';
+import { useTopicUpdates } from '../../src/notifications/updates';
+import { GUTTER } from '../../src/theme';
+import { Icon, IconButton, Page, Scroll, Press, SectionTitle, SignalLine, T, Wordmark } from '../../src/ui/core';
+import { useCard } from '../../src/ui/light';
+import { ContinueCard, DealStrip } from '../../src/ui/stories';
+import { StoryFeed } from '../../src/ui/StoryFeed';
+import { usePreferences } from '../../src/user/preferences';
 
-function Section({title,children}:{title:string;children:ReactNode}){const theme=useAppTheme();return <View style={styles.section}><Text style={[styles.sectionTitle,{color:theme.colors.text}]}>{title}</Text>{children}</View>}
-function Skeleton({large=false}:{large?:boolean}){const theme=useAppTheme();return <View style={[styles.skeleton,{backgroundColor:theme.colors.surface},large&&styles.skeletonLarge]}/>}
+type Section = { key: string; label: string; source: FeedSource };
+const FIXED: Section[] = [
+  { key: 'forYou', label: 'For you', source: { kind: 'forYou' } },
+  { key: 'latest', label: 'Latest', source: { kind: 'latest' } },
+];
 
-export default function HomeScreen(){const theme=useAppTheme();const router=useRouter();const[data,setData]=useState<HomeContent>();const[loading,setLoading]=useState(true);const[refreshing,setRefreshing]=useState(false);const[loadingMore,setLoadingMore]=useState(false);const[page,setPage]=useState(1);const[hasMore,setHasMore]=useState(true);const[error,setError]=useState(false);const[paginationError,setPaginationError]=useState(false);const[refreshError,setRefreshError]=useState(false);const loadMoreLock=useRef(false);const loadVersion=useRef(0);const dataRef=useRef<HomeContent | undefined>(undefined);dataRef.current=data;
-const load=useCallback(async(refresh=false)=>{const version=++loadVersion.current;try{setError(false);setRefreshError(false);setPaginationError(false);if(refresh)setRefreshing(true);else setLoading(true);const primary=await getHomeContent({refresh});if(version!==loadVersion.current)return;setData(primary);setPage(1);setHasMore(primary.pagination?.hasNextPage??primary.latest.length>=8);setLoading(false);setRefreshing(false);const enriched=await enrichHomeContent(primary);if(version===loadVersion.current)setData(enriched)}catch{if(version===loadVersion.current){if(refresh&&dataRef.current)setRefreshError(true);else setError(true);setLoading(false);setRefreshing(false)}}},[]);useEffect(()=>{void load();return()=>{loadVersion.current+=1}},[load]);
-const loadMore=useCallback(async()=>{if(!data||loadingMore||!hasMore||loadMoreLock.current)return;loadMoreLock.current=true;const version=loadVersion.current;setPaginationError(false);try{setLoadingMore(true);const next=page+1;const result=await getArticles({page:next,perPage:8});if(version!==loadVersion.current)return;setData(current=>{if(!current)return current;const known=new Set(current.latest.map(article=>article.id));const additions=result.items.filter(article=>!known.has(article.id));return {...current,latest:[...current.latest,...additions]}});setPage(next);setHasMore(result.pagination.hasNextPage)}catch{if(version===loadVersion.current)setPaginationError(true)}finally{loadMoreLock.current=false;setLoadingMore(false)}},[data,hasMore,loadingMore,page]);
-const open=(id:number)=>router.push({pathname:'/article/[id]',params:{id:String(id)}});const horizontal=(title:string,items:HomeContent['latest'])=>items.length?<Section title={title}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontal}>{items.slice(0,5).map(a=><View key={a.id} style={styles.horizontalCard}><ArticleCard article={a} variant="compact" onPress={()=>open(a.id)}/></View>)}</ScrollView></Section>:null;
-return <Screen scroll={false} padding={false}><AppHeader/><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} tintColor={theme.colors.icon}/>} onScroll={({nativeEvent})=>{const{layoutMeasurement,contentOffset,contentSize}=nativeEvent;if(layoutMeasurement.height+contentOffset.y>=contentSize.height-700)void loadMore()}} scrollEventThrottle={250}>
-{loading?<><Skeleton large/><Skeleton/><Skeleton/><Skeleton/></>:error&&!data?<View style={styles.state}><Text style={[styles.stateTitle,{color:theme.colors.text}]}>TFN is temporarily unavailable</Text><Text style={[styles.stateBody,{color:theme.colors.mutedText}]}>We could not load the latest stories.</Text><Pressable accessibilityRole="button" onPress={()=>void load()} style={[styles.retry,{backgroundColor:theme.colors.text}]}><Text style={{color:theme.colors.inverseText,fontWeight:'700'}}>Retry</Text></Pressable></View>:data?<>{data.featured?<Section title="Featured"><ArticleCard article={data.featured} variant="featured" onPress={()=>open(data.featured!.id)}/></Section>:null}
-{horizontal('For You',data.forYou)}{horizontal('Startup Stories',data.startupStories)}{horizontal('Funding',data.funding)}{horizontal('Founder Stories',data.founderStories)}{horizontal('Technology & AI',[...data.ai,...data.technology])}
-<Section title="Trending"><Pressable accessibilityRole="button" accessibilityLabel="Open Trending" onPress={()=>router.push('/(tabs)/discover')} style={[styles.trending,{backgroundColor:theme.colors.surface,borderColor:theme.colors.border}]}><View style={styles.trendingCopy}><Text style={[styles.trendingTitle,{color:theme.colors.text}]}>What the ecosystem is talking about</Text><Text style={[styles.trendingBody,{color:theme.colors.mutedText}]}>Explore stories and topics gaining momentum across TFN coverage.</Text></View><Text style={[styles.arrow,{color:theme.colors.text}]}>›</Text></Pressable></Section>
-<Section title="Latest">{data.latest.map((a,i)=><ArticleCard key={String(a.id)+'-'+String(i)} article={a} onPress={()=>open(a.id)}/>)}{loadingMore?<ActivityIndicator style={styles.loader} color={theme.colors.icon}/>:null}{paginationError?<Pressable accessibilityRole="button" onPress={()=>void loadMore()}><Text style={[styles.end,{color:theme.colors.text}]}>Couldn’t load more stories. Tap to retry.</Text></Pressable>:!hasMore?<Text style={[styles.end,{color:theme.colors.mutedText}]}>You’re all caught up.</Text>:null}</Section>
-</>:null}{refreshError?<Text style={[styles.end,{color:theme.colors.mutedText}]}>Couldn’t refresh. Showing previously loaded stories.</Text>:null}</ScrollView></Screen>}
-const styles=StyleSheet.create({content:{paddingHorizontal:18,paddingTop:18,paddingBottom:36},section:{marginBottom:24},sectionTitle:{fontSize:22,lineHeight:28,fontWeight:'800',marginBottom:12},horizontal:{gap:12,paddingBottom:2},horizontalCard:{width:300},skeleton:{height:190,borderRadius:16,marginBottom:12,opacity:.75},skeletonLarge:{height:300},state:{paddingVertical:90,alignItems:'center'},stateTitle:{fontSize:20,fontWeight:'800',textAlign:'center'},stateBody:{marginTop:8,textAlign:'center'},retry:{marginTop:18,paddingHorizontal:22,paddingVertical:12,borderRadius:999},trending:{borderWidth:StyleSheet.hairlineWidth,borderRadius:16,padding:16,flexDirection:'row',alignItems:'center'},trendingCopy:{flex:1},trendingTitle:{fontSize:16,fontWeight:'800'},trendingBody:{fontSize:13,lineHeight:19,marginTop:5},arrow:{fontSize:30,paddingLeft:12},loader:{marginVertical:10},end:{textAlign:'center',fontSize:13,marginTop:6}});
+export default function Home() {
+  const router = useRouter();
+  const { interests } = usePreferences();
+  const [active, setActive] = useState('forYou');
+  const [categories, setCategories] = useState<Category[]>([]);
+  const { unread } = useTopicUpdates();
+
+  useEffect(() => { getCategories().then(setCategories).catch(() => undefined); }, []);
+
+  // Followed sections come first, then the website's biggest ones. The rest live in Discover.
+  const sections = useMemo<Section[]>(() => {
+    const follows = new Set(interests.map((item) => item.key));
+    const ordered = [...categories.filter((item) => follows.has(interestFor(item).key)), ...categories.filter((item) => !follows.has(interestFor(item).key))];
+    return [...FIXED, ...ordered.slice(0, 10).map((item) => ({ key: `c${item.id}`, label: item.name, source: { kind: 'category' as const, id: item.id } }))];
+  }, [categories, interests]);
+  const section = sections.find((item) => item.key === active) ?? sections[0];
+
+  return (
+    <Page bar={(
+      <>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}><Wordmark /></View>
+        <IconButton name="search" label="Search" onPress={() => router.push('/search')} />
+        <IconButton name="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/notifications')} />
+      </View>
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 24 }}>
+          {sections.map((item) => {
+            const selected = item.key === section.key;
+            return (
+              <Press key={item.key} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => setActive(item.key)} style={styles.tab}>
+                <T v="label" c={selected ? 'text' : 'muted'}>{item.label}</T>
+                <View style={{ height: 8 }}>{selected ? <SignalLine progress={1} track={false} height={2.5} /> : null}</View>
+              </Press>
+            );
+          })}
+        </ScrollView>
+      </View>
+      </>
+    )}>
+      {section.key === 'forYou' ? <ForYou key="forYou" onLatest={() => setActive('latest')} /> : <StoryFeed key={section.key} source={section.source} />}
+    </Page>
+  );
+}
+
+const FOR_YOU: FeedSource = { kind: 'forYou' };
+
+function ForYou({ onLatest }: { onLatest: () => void }) {
+  const router = useRouter();
+  const card = useCard();
+  const history = useHistory();
+  const opened = useOpened();
+  const unfinished = history.find((item) => item.depth >= 0.12 && item.depth < 0.85 && opened[item.article.id] && Date.now() - item.at < 3 * 86_400_000);
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? 'Up late? Catch up' : hour < 12 ? 'Your morning catch-up' : hour < 17 ? 'Your afternoon catch-up' : 'Your evening catch-up';
+
+  return (
+    <StoryFeed
+      source={FOR_YOU}
+      header={(items) => (items.length ? (
+        <Press accessibilityLabel={`${greeting}. Ten stories in Quick.`} onPress={() => router.push('/quick')} style={[card, styles.quick]}>
+          <Icon name="flash" size={20} c="amberText" />
+          <View style={{ flex: 1 }}>
+            <T v="label">{greeting}</T>
+            <T v="small" c="muted">The top stories in 60 words each</T>
+          </View>
+          <Icon name="chevron-forward" size={18} c="muted" />
+        </Press>
+      ) : null)}
+      insert={(index, items) => {
+        if (index === 0) {
+          const deals = findDeals([...items].map((item) => item.article).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)));
+          return (
+            <>
+              {deals.length > 1 ? (
+                <View style={[card, styles.deals]}>
+                  <SectionTitle inset title="Who raised" action="All deals" onAction={() => router.push('/deals')} />
+                  <DealStrip deals={deals} />
+                </View>
+              ) : null}
+              {unfinished ? <ContinueCard article={unfinished.article} depth={unfinished.depth} /> : null}
+            </>
+          );
+        }
+        return null;
+      }}
+      empty={{ title: 'You’re all caught up', body: 'New stories will show up here as they are published.', action: 'See all latest stories', onAction: onLatest }}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER, paddingRight: 8, height: 56 },
+  tab: { minHeight: 48, justifyContent: 'flex-end', gap: 8 },
+  quick: { marginHorizontal: GUTTER, marginTop: 8, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  deals: { marginHorizontal: GUTTER, marginBottom: 24, paddingBottom: 16, overflow: 'hidden' },
+});

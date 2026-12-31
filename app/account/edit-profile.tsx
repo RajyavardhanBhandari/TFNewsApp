@@ -1,31 +1,65 @@
-import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppHeader } from '../../src/components/AppHeader';
-import { Screen } from '../../src/components/Screen';
-import { useAppTheme } from '../../src/theme';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { supabase } from '../../src/lib/supabase';
-import { PROFILE_ROLES, type Profile, type ProfileGender, type ProfileRole } from '../../src/user/types';
-import { TFN_INTERESTS } from '../../src/user/interests';
-import { getAvatarUrl, pickAndUploadAvatar } from '../../src/user/profile';
+import { GUTTER } from '../../src/theme';
+import { BackBar, Button, Chip, FeedSkeleton, Notice, Page, Scroll, T } from '../../src/ui/core';
+import { Field } from '../../src/ui/Field';
+import { showToast } from '../../src/ui/overlay';
+import { PROFILE_FIELDS, ROLES, type Profile } from '../../src/user/account';
+import { useAuth } from '../../src/user/auth';
 
-const GENDERS: ProfileGender[] = ['Male', 'Female', 'Prefer not to say'];
+const EMPTY: Profile = { display_name: null, role: null, company_name: null, job_title: null, location: null, bio: null, linkedin_url: null };
 
-export default function EditProfile(){
-  const theme=useAppTheme(); const router=useRouter(); const [profile,setProfile]=useState<Profile|null>(null); const [avatarUrl,setAvatarUrl]=useState<string|null>(null); const [busy,setBusy]=useState(false); const [message,setMessage]=useState('');
-  useEffect(()=>{(async()=>{if(!supabase)return;const {data:{user}}=await supabase.auth.getUser();if(!user)return;const {data}=await supabase.from('profiles').select('*').eq('id',user.id).maybeSingle();if(data){setProfile(data as Profile);setAvatarUrl(await getAvatarUrl(data.avatar_url));}})()},[]);
-  if(!profile)return <Screen><AppHeader title="Edit profile" back/><Text style={[styles.loading,{color:theme.colors.mutedText}]}>Loading profile…</Text></Screen>;
-  function update(field:keyof Profile,value:unknown){setProfile(current=>current?{...current,[field]:value}:current);}
-  async function uploadAvatar(){try{if(!supabase)return;const {data:{user}}=await supabase.auth.getUser();if(!user)return;const path=await pickAndUploadAvatar(user.id);if(path){update('avatar_url',path);setAvatarUrl(await getAvatarUrl(path));}}catch(e){setMessage(e instanceof Error?e.message:'Could not upload photo.');}}
-  async function save(){if(!supabase||!profile)return;const {data:{user}}=await supabase.auth.getUser();if(!user)return;setBusy(true);setMessage('');const {error}=await supabase.from('profiles').update({...profile,updated_at:new Date().toISOString()}).eq('id',user.id);setBusy(false);if(error){setMessage('Could not save your profile.');return;}setMessage('Profile saved.');}
-  return <Screen><AppHeader title="Edit profile" back/><ScrollView contentContainerStyle={styles.wrap}>
-    <Pressable onPress={uploadAvatar} style={[styles.avatarButton,{borderColor:theme.colors.border}]}>{avatarUrl?<Image source={{uri:avatarUrl}} style={styles.avatar}/>:<Text style={[styles.avatarText,{color:theme.colors.text}]}>Add photo</Text>}</Pressable>
-    <Text style={[styles.label,{color:theme.colors.text}]}>Name</Text><TextInput value={profile.display_name??''} onChangeText={value=>update('display_name',value)} style={[styles.input,{color:theme.colors.text,borderColor:theme.colors.border,backgroundColor:theme.colors.surface}]}/>
-    <Text style={[styles.label,{color:theme.colors.text}]}>Gender</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>{GENDERS.map(item=><Pressable key={item} onPress={()=>update('gender',item)} style={[styles.chip,{borderColor:profile.gender===item?theme.colors.text:theme.colors.border,backgroundColor:profile.gender===item?theme.colors.text:theme.colors.surface}]}><Text style={{color:profile.gender===item?theme.colors.inverseText:theme.colors.text,fontWeight:'700'}}>{item}</Text></Pressable>)}</ScrollView>
-    <Text style={[styles.label,{color:theme.colors.text}]}>Role</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>{PROFILE_ROLES.map(item=><Pressable key={item} onPress={()=>update('role',item as ProfileRole)} style={[styles.chip,{borderColor:profile.role===item?theme.colors.text:theme.colors.border,backgroundColor:profile.role===item?theme.colors.text:theme.colors.surface}]}><Text style={{color:profile.role===item?theme.colors.inverseText:theme.colors.text,fontWeight:'700'}}>{item}</Text></Pressable>)}</ScrollView>
-    {(['phone_number','company_name','job_title','industry','location','website','linkedin_url','instagram_url','bio'] as const).map(field=><TextInput key={field} value={String(profile[field]??'')} onChangeText={value=>update(field,value)} multiline={field==='bio'} placeholder={field.replaceAll('_',' ')} placeholderTextColor={theme.colors.mutedText} autoCapitalize={field.includes('url')?'none':'sentences'} style={[field==='bio'?styles.textarea:styles.input,{color:theme.colors.text,borderColor:theme.colors.border,backgroundColor:theme.colors.surface}]}/>)}
-    <Text style={[styles.label,{color:theme.colors.text}]}>Interests</Text><View style={styles.chips}>{TFN_INTERESTS.map(item=><Pressable key={item.key} onPress={()=>update('interests',profile.interests.includes(item.label)?profile.interests.filter(x=>x!==item.label):[...profile.interests,item.label])} style={[styles.chip,{borderColor:profile.interests.includes(item.label)?theme.colors.accent:theme.colors.border,backgroundColor:profile.interests.includes(item.label)?theme.colors.accent:theme.colors.surface}]}><Text style={{color:profile.interests.includes(item.label)?theme.colors.inverseText:theme.colors.text,fontWeight:'700'}}>{item.label}</Text></Pressable>)}</View>
-    {message?<Text style={[styles.message,{color:theme.colors.mutedText}]}>{message}</Text>:null}<Pressable disabled={busy} onPress={save} style={[styles.button,{backgroundColor:theme.colors.accent}]}><Text style={{color:theme.colors.inverseText,fontWeight:'800'}}>{busy?'Saving…':'Save changes'}</Text></Pressable><Pressable onPress={()=>router.back()} style={styles.cancel}><Text style={{color:theme.colors.text,fontWeight:'700'}}>Done</Text></Pressable>
-  </ScrollView></Screen>
+export default function EditProfile() {
+  const router = useRouter();
+  const { user, ready } = useAuth();
+  const [profile, setProfile] = useState<Profile>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    supabase.from('profiles').select(PROFILE_FIELDS).eq('id', userId).maybeSingle().then(({ data, error: problem }) => {
+      if (problem) setError('Your profile didn’t load. Go back and try again.');
+      else setProfile((data as Profile | null) ?? EMPTY);
+    }, () => setError('Your profile didn’t load. Go back and try again.'));
+  }, [userId]);
+
+  const set = (field: keyof Profile) => (value: string) => setProfile((current) => ({ ...(current ?? EMPTY), [field]: value }));
+  const save = async () => {
+    if (!profile || !userId) return;
+    setBusy(true);
+    setError('');
+    const clean = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, value?.trim() || null]));
+    const { error: problem } = await supabase.from('profiles').upsert({ id: userId, ...clean }, { onConflict: 'id' });
+    setBusy(false);
+    if (problem) { setError('Your changes weren’t saved. Check your connection and try again.'); return; }
+    showToast('Profile saved');
+    router.back();
+  };
+
+  if (ready && !user) return <Page bar={<BackBar />}><Scroll><Notice icon="person-outline" title="You’re signed out" body="Sign in to edit your profile." action="Sign in" onAction={() => router.replace('/auth')} /></Scroll></Page>;
+  return (
+    <Page bar={<BackBar title="Edit profile" />}>
+      {!profile ? <Scroll>{error ? <Notice icon="cloud-offline-outline" title="Profile didn’t load" body={error} /> : <FeedSkeleton lead={false} />}</Scroll> : (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <Scroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 16 }}>
+            <Field label="Name" value={profile.display_name ?? ''} onChangeText={set('display_name')} autoComplete="name" />
+            <View style={{ gap: 8 }}>
+              <T v="label">What describes you best?</T>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ROLES.map((role) => <Chip key={role} label={role} selected={profile.role === role} onPress={() => set('role')(profile.role === role ? '' : role)} />)}</View>
+            </View>
+            <Field label="Company or college" value={profile.company_name ?? ''} onChangeText={set('company_name')} />
+            <Field label="Job title" value={profile.job_title ?? ''} onChangeText={set('job_title')} />
+            <Field label="City" value={profile.location ?? ''} onChangeText={set('location')} />
+            <Field label="LinkedIn" value={profile.linkedin_url ?? ''} onChangeText={set('linkedin_url')} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="linkedin.com/in/you" />
+            <Field label="About you" value={profile.bio ?? ''} onChangeText={set('bio')} multiline maxLength={300} />
+            {error ? <T c="danger" accessibilityRole="alert">{error}</T> : null}
+            <Button label="Save changes" busy={busy} onPress={() => void save()} />
+          </Scroll>
+        </KeyboardAvoidingView>
+      )}
+    </Page>
+  );
 }
-const styles=StyleSheet.create({wrap:{maxWidth:620,width:'100%',alignSelf:'center',padding:20,paddingBottom:48},loading:{padding:20},avatarButton:{alignSelf:'center',width:104,height:104,borderRadius:52,borderWidth:1,alignItems:'center',justifyContent:'center',marginBottom:18},avatar:{width:102,height:102,borderRadius:51},avatarText:{fontWeight:'800'},label:{fontWeight:'800',marginBottom:8,marginTop:10},input:{height:52,borderWidth:1,borderRadius:12,paddingHorizontal:16,fontSize:16,marginBottom:12},textarea:{minHeight:100,borderWidth:1,borderRadius:12,padding:14,fontSize:16,marginBottom:12,textAlignVertical:'top'},row:{gap:8,paddingBottom:12},chips:{flexDirection:'row',flexWrap:'wrap',gap:8,paddingBottom:12},chip:{paddingHorizontal:13,paddingVertical:11,borderWidth:1,borderRadius:20},button:{height:52,borderRadius:12,alignItems:'center',justifyContent:'center'},cancel:{alignItems:'center',padding:18},message:{marginBottom:10}});

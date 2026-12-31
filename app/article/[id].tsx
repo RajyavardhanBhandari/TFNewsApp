@@ -1,178 +1,144 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import RenderHTML from 'react-native-render-html';
-import { AppHeader } from '../../src/components/AppHeader';
-import { ArticleCard } from '../../src/components/ArticleCard';
-import { Screen } from '../../src/components/Screen';
-import { getArticleById, getRelatedArticlesForArticle, type TfnArticle } from '../../src/content';
-import { getArticleReadingTime, getRelatedArticles, sanitizeArticleHtml } from '../../src/content/article';
-import { useAppTheme } from '../../src/theme';
-import { useAuth } from '../../src/user/auth';
-import { isArticleSaved, saveArticle, unsaveArticle } from '../../src/saved/service';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { getArticle, getArticles, peekArticle, readingMinutes, timeAgo, type Article } from '../../src/content';
+import { useReading } from '../../src/intelligence/useReading';
+import { rank } from '../../src/intelligence/engine';
+import { brain, track } from '../../src/intelligence/store';
+import { topicsOf } from '../../src/intelligence/topics';
+import { useSaved } from '../../src/library/saved';
+import { GUTTER } from '../../src/theme';
+import { useCard } from '../../src/ui/light';
+import { ArticleBody } from '../../src/ui/ArticleBody';
+import { BackBar, Button, Chip, FeedSkeleton, IconButton, Notice, Page, Scroll, Press, SectionTitle, SignalLine, T } from '../../src/ui/core';
+import { lessLike, moreLike, saveStory, shareStory, showToast } from '../../src/ui/overlay';
+import { Photo, StoryRow } from '../../src/ui/stories';
+import { preferences, updatePreferences } from '../../src/user/preferences';
 
-function Skeleton({ height }: { height: number }) {
-  const theme = useAppTheme();
-  return <View style={[styles.skeleton, { height, backgroundColor: theme.colors.surface }]} />;
+const SCALES = [1, 1.15, 1.3, 0.9];
+
+export default function ArticleScreen() {
+  const { id: param } = useLocalSearchParams<{ id: string }>();
+  const id = Number(param);
+  return <Story key={id} id={id} />;
 }
 
-export default function ArticleDetailScreen() {
-  const theme = useAppTheme();
-  const auth = useAuth();
+function Story({ id }: { id: number }) {
+  const card = useCard();
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const [article, setArticle] = useState<TfnArticle>();
-  const [related, setRelated] = useState<TfnArticle[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string>();
-  const [saved, setSaved] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string>();
-
-  const load = useCallback(async (refresh = false) => {
-    const articleId = Number(id);
-    if (!Number.isInteger(articleId) || articleId <= 0) {
-      setError('This article could not be found.');
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(undefined);
-      if (refresh) setRefreshing(true); else setLoading(true);
-      const result = await getArticleById(articleId);
-      setArticle(result);
-      // Show the article as soon as its own request completes. Related stories
-      // are secondary and must not keep the full article behind a loader.
-      setLoading(false);
-      try {
-        const candidates = await getRelatedArticlesForArticle(result);
-        setRelated(getRelatedArticles(result, candidates));
-      } catch {
-        setRelated([]);
-      }
-    } catch {
-      setError('This article could not be loaded.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [id]);
-
-  useEffect(() => { void load(); }, [load]);
+  const [article, setArticle] = useState<Article | undefined>(() => peekArticle(id));
+  const [error, setError] = useState('');
+  const [related, setRelated] = useState<Article[]>([]);
+  const [verdict, setVerdict] = useState<'more' | 'less'>();
+  const [attempt, setAttempt] = useState(0);
+  const saved = useSaved().some((item) => item.id === id);
+  const reading = useReading(article);
 
   useEffect(() => {
     let active = true;
-    if (auth.state !== 'authenticated' || !article) { setSaved(false); return () => { active = false; }; }
-    void isArticleSaved(article.id).then((value) => { if (active) setSaved(value); }).catch(() => { if (active) setSaved(false); });
+    setError('');
+    getArticle(id).then((full) => {
+      if (!active) return;
+      setArticle(full);
+      track({ type: 'open', article: full });
+      const section = full.categories[0]?.id;
+      getArticles({ perPage: 12, categoryId: section }).then(({ items }) => {
+        if (!active) return;
+        const others = items.filter((item) => item.id !== id);
+        setRelated(rank({ articles: others, brain: brain.get(), interests: preferences.get().interests.map((item) => item.key), now: Date.now() }).slice(0, 4).map((item) => item.article));
+      }).catch(() => undefined);
+    }).catch((problem: Error & { status?: number }) => {
+      if (active) setError(problem.status === 404 ? 'This story is no longer available on TFN.' : problem.message);
+    });
     return () => { active = false; };
-  }, [article?.id, auth.state, auth.user?.id]);
+  }, [id, attempt]);
 
-  const html = useMemo(() => article ? sanitizeArticleHtml(article.contentHtml) : '', [article]);
-  const contentWidth = Math.max(280, width - 36);
-
-  const toggleSaved = useCallback(async () => {
-    if (!article || saving) return;
-    if (auth.state !== 'authenticated') { router.push('/auth/sign-in'); return; }
-    setSaving(true);
-    setSaveError(undefined);
-    try {
-      if (saved) { await unsaveArticle(article.id); setSaved(false); }
-      else { await saveArticle(article.id); setSaved(true); }
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Could not update your saved stories.');
-    } finally { setSaving(false); }
-  }, [article, auth.state, router, saved, saving]);
-
-  const share = useCallback(async () => {
-    if (!article?.canonicalUrl) return;
-    try {
-      await Share.share({ title: article.title, message: `${article.title}\n\n${article.canonicalUrl}`, url: article.canonicalUrl });
-    } catch { /* The native share sheet may be dismissed by the user. */ }
-  }, [article]);
+  const cycleText = () => {
+    const next = SCALES[(SCALES.indexOf(preferences.get().textScale) + 1) % SCALES.length];
+    updatePreferences({ textScale: next });
+    showToast(`Text size ${Math.round(next * 100)}%`);
+  };
 
   return (
-    <Screen scroll={false} padding={false}>
-      <AppHeader back title="TFN" />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={theme.colors.icon} />}
-      >
-        {loading ? <><Skeleton height={28} /><Skeleton height={104} /><Skeleton height={230} /><Skeleton height={18} /><Skeleton height={18} /><Skeleton height={18} /></> : null}
-        {error ? (
-          <View style={styles.state}>
-            <Text style={[styles.stateTitle, { color: theme.colors.text }]}>{error}</Text>
-            <Text style={[styles.stateBody, { color: theme.colors.mutedText }]}>Check your connection and try again.</Text>
-            <Pressable accessibilityRole="button" onPress={() => void load()} style={[styles.retry, { backgroundColor: theme.colors.text }]}><Text style={{ color: theme.colors.inverseText, fontWeight: '700' }}>Retry</Text></Pressable>
-          </View>
-        ) : null}
-        {article ? <>
-          <Text style={[styles.category, { color: theme.colors.mutedText }]}>{article.categories[0]?.name ?? 'TFN'}</Text>
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>{article.title}</Text>
-          {article.excerpt ? <Text style={[styles.excerpt, { color: theme.colors.mutedText }]}>{article.excerpt}</Text> : null}
-          <View style={styles.metaRow}>
-            {article.author?.avatar ? <Image accessibilityLabel={article.author.name} source={{ uri: article.author.avatar }} style={styles.avatar} /> : null}
-            <View style={styles.metaCopy}>
-              {article.author?.name ? <Text style={[styles.author, { color: theme.colors.text }]}>{article.author.name}</Text> : null}
-              <Text style={[styles.meta, { color: theme.colors.mutedText }]}>{new Date(article.publishedAt).toLocaleDateString()} · {getArticleReadingTime(article)} min read</Text>
+    <Page bar={(
+      <>
+      <BackBar>
+        <IconButton name="text" label="Change text size" onPress={cycleText} />
+        {article ? <IconButton name={saved ? 'bookmark' : 'bookmark-outline'} label={saved ? 'Remove from saved' : 'Save story'} active={saved} onPress={() => saveStory(article)} /> : null}
+        {article ? <IconButton name="share-outline" label="Share story" onPress={() => void shareStory(article)} /> : null}
+      </BackBar>
+      <SignalLine progress={reading.progress} height={2.5} track={false} />
+      </>
+    )}>
+      {error && !article?.html ? (
+        <Scroll><Notice icon="cloud-offline-outline" title="Story didn’t load" body={error} action="Try again" onAction={() => setAttempt((n) => n + 1)} second="Go to Home" onSecond={() => router.replace('/home')} /></Scroll>
+      ) : !article ? <Scroll><FeedSkeleton /></Scroll> : (
+        <Scroll onScroll={reading.onScroll} scrollEventThrottle={64}>
+          <View style={styles.head}>
+            <View style={styles.topicLine}>
+              {article.categories.slice(0, 2).map((category) => (
+                <Press key={category.id} accessibilityRole="link" hitSlop={10} onPress={() => router.push(`/topic/c${category.id}` as never)}>
+                  <T v="label" c="amberText">{category.name}</T>
+                </Press>
+              ))}
+            </View>
+            <T v="title" accessibilityRole="header" selectable>{article.title}</T>
+            <View style={styles.byline}>
+              {article.author ? (
+                <Press accessibilityRole="link" hitSlop={8} onPress={() => router.push({ pathname: '/author/[id]', params: { id: String(article.author!.id), name: article.author!.name } })}>
+                  <T v="meta">{article.author.name}</T>
+                </Press>
+              ) : null}
+              <T v="meta" c="muted">{timeAgo(article.publishedAt)}</T>
+              {article.html ? <T v="meta" c="muted">{readingMinutes(article.html)} min read</T> : null}
             </View>
           </View>
-          {article.featuredImage?.url ? <Image accessibilityLabel={article.featuredImage.alt || article.title} source={{ uri: article.featuredImage.url }} resizeMode="cover" style={[styles.hero, { backgroundColor: theme.colors.surface, aspectRatio: article.featuredImage.width && article.featuredImage.height ? article.featuredImage.width / article.featuredImage.height : 16 / 9 }]} /> : null}
-          {saveError ? <Text style={[styles.saveError, { color: theme.colors.error }]}>{saveError}</Text> : null}
-          <View style={[styles.actions, { borderColor: theme.colors.border }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel={saved ? "Remove saved article" : "Save article"} disabled={saving} onPress={() => void toggleSaved()} style={styles.action}><Text style={[styles.actionText, { color: theme.colors.text }]}>{saving ? "Saving…" : saved ? "Saved ✓" : "Save"}</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Share article" onPress={() => void share()} style={styles.action}><Text style={[styles.actionText, { color: theme.colors.text }]}>Share</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open article on website" onPress={() => void Linking.openURL(article.canonicalUrl)} style={styles.action}><Text style={[styles.actionText, { color: theme.colors.text }]}>Website</Text></Pressable>
+          {article.image ? <View style={{ paddingHorizontal: GUTTER }}><Photo image={article.image} full radius={24} ratio={article.image.width && article.image.height ? Math.max(1.2, article.image.width / article.image.height) : 16 / 9} /></View> : null}
+          <View onLayout={reading.onBodyLayout} style={{ paddingTop: 24, minHeight: 200 }}>
+            {article.html ? <ArticleBody html={article.html} title={article.title} /> : <FeedSkeleton lead={false} />}
           </View>
-          <View style={styles.body}>
-            <RenderHTML
-              contentWidth={contentWidth}
-              source={{ html }}
-              baseStyle={{ color: theme.colors.text, fontSize: 17, lineHeight: 29 }}
-              tagsStyles={{
-                p: { marginTop: 0, marginBottom: 18 },
-                h2: { color: theme.colors.text, fontSize: 25, lineHeight: 32, fontWeight: '800', marginTop: 22, marginBottom: 12 },
-                h3: { color: theme.colors.text, fontSize: 21, lineHeight: 28, fontWeight: '800', marginTop: 20, marginBottom: 10 },
-                a: { color: theme.colors.accent, textDecorationLine: 'underline' },
-                blockquote: { borderLeftWidth: 3, borderLeftColor: theme.colors.border, paddingLeft: 14, fontStyle: 'italic', marginVertical: 12 },
-                li: { marginBottom: 7 },
-                img: { marginVertical: 8 },
-              }}
-              renderersProps={{ a: { onPress: (_event, href) => { if (href) void Linking.openURL(href); } } }}
-            />
-          </View>
-          {related.length ? <View style={styles.related}>
-            <Text style={[styles.relatedTitle, { color: theme.colors.text }]}>Related stories</Text>
-            {related.map((item) => <ArticleCard key={item.id} article={item} onPress={() => router.push({ pathname: '/article/[id]', params: { id: String(item.id) } })} />)}
-          </View> : null}
-        </> : null}
-      </ScrollView>
-    </Screen>
+
+          {article.html ? (
+            <>
+              <View style={[card, styles.verdict]}>
+                <T v="headline">{verdict === 'more' ? 'Noted. More like this is on its way.' : verdict === 'less' ? 'Noted. You’ll see less of this.' : 'Want more stories like this?'}</T>
+                {verdict ? null : (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Button kind="secondary" icon="thumbs-up-outline" label="More" onPress={() => { setVerdict('more'); moreLike(article); }} style={{ flex: 1 }} />
+                    <Button kind="secondary" icon="thumbs-down-outline" label="Less" onPress={() => { setVerdict('less'); lessLike(article); }} style={{ flex: 1 }} />
+                  </View>
+                )}
+              </View>
+              {article.tags.length ? (
+                <View style={styles.tags}>
+                  {article.tags.slice(0, 8).map((tag) => <Chip key={tag.id} label={tag.name} onPress={() => router.push({ pathname: '/topic/[id]', params: { id: `t${tag.id}`, name: tag.name, slug: tag.slug } })} />)}
+                </View>
+              ) : null}
+              {article.author?.bio ? (
+                <Press accessibilityRole="link" onPress={() => router.push({ pathname: '/author/[id]', params: { id: String(article.author!.id), name: article.author!.name } })} style={styles.author}>
+                  <T v="headline">{article.author.name}</T>
+                  <T v="small" c="muted" numberOfLines={3}>{article.author.bio}</T>
+                </Press>
+              ) : null}
+              {related.length ? (
+                <>
+                  <SectionTitle title="Read next" note={topicsOf(article)[0] ? `More on ${topicsOf(article)[0].label}` : undefined} />
+                  {related.map((item) => <StoryRow key={item.id} article={item} onHide={() => setRelated((items) => items.filter((other) => other.id !== item.id))} />)}
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </Scroll>
+      )}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 18, paddingBottom: 48 },
-  skeleton: { borderRadius: 12, marginTop: 16, opacity: 0.7 },
-  category: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 18, marginBottom: 10 },
-  title: { fontSize: 34, lineHeight: 40, fontWeight: '900', letterSpacing: -0.6 },
-  excerpt: { fontSize: 17, lineHeight: 25, marginTop: 14 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 18, marginBottom: 18 },
-  avatar: { width: 34, height: 34, borderRadius: 17, marginRight: 10 },
-  metaCopy: { flex: 1 },
-  author: { fontSize: 14, fontWeight: '800' },
-  meta: { fontSize: 12, marginTop: 3 },
-  hero: { width: '100%', maxHeight: 420, borderRadius: 16 },
-  actions: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, marginVertical: 20 },
-  action: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  actionText: { fontSize: 13, fontWeight: '800' },
-  saveError: { fontSize: 13, lineHeight: 18, marginTop: 12 },
-  body: { marginTop: 2 },
-  related: { marginTop: 28 },
-  relatedTitle: { fontSize: 22, fontWeight: '900', marginBottom: 12 },
-  state: { alignItems: 'center', paddingVertical: 90 },
-  stateTitle: { fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  stateBody: { marginTop: 8, fontSize: 14, textAlign: 'center' },
-  retry: { marginTop: 18, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 999 },
+  head: { paddingHorizontal: GUTTER, paddingTop: 16, paddingBottom: 24, gap: 8 },
+  topicLine: { flexDirection: 'row', gap: 16 },
+  byline: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 2 },
+  verdict: { marginHorizontal: GUTTER, padding: 16, gap: 16, marginTop: 8 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: GUTTER, marginTop: 24 },
+  author: { paddingHorizontal: GUTTER, marginTop: 24, gap: 4 },
 });

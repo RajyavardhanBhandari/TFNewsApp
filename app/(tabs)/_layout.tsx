@@ -1,16 +1,64 @@
-import { Stack } from 'expo-router';
+import { Tabs } from 'expo-router';
+import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { BottomNav } from '../../src/components/BottomNav';
-import { useAppTheme } from '../../src/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, Press, SignalLine, T, TabBarSpace, tap, type IconName } from '../../src/ui/core';
+import { Glass } from '../../src/ui/light';
+
+type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+const TABS: Record<string, { title: string; icon: IconName; active: IconName }> = {
+  home: { title: 'Home', icon: 'home-outline', active: 'home' },
+  quick: { title: 'Quick', icon: 'flash-outline', active: 'flash' },
+  discover: { title: 'Discover', icon: 'compass-outline', active: 'compass' },
+  radar: { title: 'Radar', icon: 'radio-outline', active: 'radio' },
+  profile: { title: 'You', icon: 'person-outline', active: 'person' },
+};
+const HEIGHT = 64;
 
 export default function TabsLayout() {
-  const theme = useAppTheme();
   return (
-    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.background } }} />
-      <BottomNav />
+    <TabBarSpace.Provider value={HEIGHT + 32}>
+      <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+        {Object.entries(TABS).map(([name, tab]) => <Tabs.Screen key={name} name={name} options={{ title: tab.title }} />)}
+      </Tabs>
+    </TabBarSpace.Provider>
+  );
+}
+
+/** A glass bar floating above the feed, close to the thumb. */
+function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
+  const safe = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={[styles.dock, { bottom: safe.bottom + 8 }]}>
+      <Glass floating radius={32} style={styles.bar}>
+        {state.routes.map((route, index) => {
+          const tab = TABS[route.name];
+          if (!tab) return null;
+          const focused = state.index === index;
+          return (
+            <Press
+              key={route.key} accessibilityRole="tab" accessibilityLabel={tab.title} accessibilityState={{ selected: focused }} style={styles.tab}
+              onPress={() => {
+                tap();
+                const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                if (!focused && !event.defaultPrevented) navigateToTab(route.key);
+              }}
+            >
+              <View style={styles.signal}>{focused ? <SignalLine progress={1} track={false} height={2.5} style={{ width: 32 }} /> : null}</View>
+              <Icon name={focused ? tab.active : tab.icon} size={24} c={focused ? 'text' : 'muted'} />
+              <T v="meta" c={focused ? 'text' : 'muted'} maxFontSizeMultiplier={1.1}>{tab.title}</T>
+            </Press>
+          );
+        })}
+      </Glass>
     </View>
   );
 }
 
-const styles = StyleSheet.create({ root: { flex: 1 }, });
+const styles = StyleSheet.create({
+  dock: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+  bar: { flexDirection: 'row', width: '100%', maxWidth: 480, height: HEIGHT, paddingHorizontal: 8 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  signal: { position: 'absolute', top: 0, height: 8 },
+});
