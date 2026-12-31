@@ -1,47 +1,47 @@
+import type { User } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import { supabase, supabaseConfigured } from '../lib/supabase';
-import type { Session, User } from '@supabase/supabase-js';
+import { syncIntelligence } from '../intelligence/sync';
+import { supabase } from '../lib/supabase';
+import { syncSaved } from '../library/saved';
+import { registerPushDevice, unregisterPushDevice } from '../notifications/service';
+import { syncAccount } from './account';
 
-type AuthState = 'loading' | 'authenticated' | 'unauthenticated';
-type AuthContextValue = { state: AuthState; session: Session | null; user: User | null; configured: boolean; signOut: () => Promise<void> };
-
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+type Auth = { ready: boolean; user: User | null; signOut: () => Promise<void> };
+const AuthContext = createContext<Auth | undefined>(undefined);
 
 export function AuthProvider({ children }: PropsWithChildren) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [state, setState] = useState<AuthState>(supabaseConfigured ? 'loading' : 'unauthenticated');
+  const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!supabase) return;
-    let mounted = true;
-    supabase.auth.getSession()
-      .then(({ data }) => {
-        if (!mounted) return;
-        setSession(data.session);
-        setState(data.session ? 'authenticated' : 'unauthenticated');
-      })
-      .catch(() => {
-        if (!mounted) return;
-        setSession(null);
-        setState('unauthenticated');
-      });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return;
-      setSession(nextSession);
-      setState(nextSession ? 'authenticated' : 'unauthenticated');
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser((current) => (current?.id === session?.user.id ? current : session?.user ?? null));
+      setReady(true);
     });
-    return () => { mounted = false; listener.subscription.unsubscribe(); };
+    return () => data.subscription.unsubscribe();
   }, []);
 
-  const value = useMemo(() => ({
-    state, session, user: session?.user ?? null, configured: supabaseConfigured,
-    signOut: async () => { if (supabase) await supabase.auth.signOut(); },
-  }), [state, session]);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    void (async () => {
+      await Promise.allSettled([syncAccount(userId), syncSaved(userId)]);
+      await Promise.allSettled([syncIntelligence(), registerPushDevice(false)]);
+    })();
+  }, [userId]);
 
+  const value = useMemo<Auth>(() => ({
+    ready,
+    user,
+    signOut: async () => {
+      await unregisterPushDevice().catch(() => undefined);
+      await supabase.auth.signOut({ scope: 'local' });
+    },
+  }), [ready, user]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth() {
+export function useAuth(): Auth {
   const value = useContext(AuthContext);
   if (!value) throw new Error('useAuth must be used inside AuthProvider');
   return value;

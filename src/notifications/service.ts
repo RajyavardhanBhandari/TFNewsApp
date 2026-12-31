@@ -1,26 +1,146 @@
-import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { supabase } from '../lib/supabase';
+import { Platform } from 'react-native';
+import { favouriteHour, topTopics } from '../intelligence/engine';
+import { brain, history } from '../intelligence/store';
+import { currentUserId, supabase } from '../lib/supabase';
+import { preferences, updatePreferences } from '../user/preferences';
+import { planNotifications } from './plan';
 
-export const NOTIFICATION_CATEGORIES = [
- {key:'breaking',label:'Breaking news',description:'Major startup and business developments.'},
- {key:'important',label:'Important stories',description:'TFN editorial picks and important coverage.'},
- {key:'radar',label:'Radar updates',description:'Updates related to topics and sectors you follow.'},
- {key:'funding',label:'Funding',description:'Funding rounds and investor activity.'},
- {key:'followed_entities',label:'Followed entities',description:'Updates about companies, founders and investors you follow.'},
- {key:'personalized',label:'Personalized picks',description:'Stories selected from your reading preferences.'},
+export const notificationsSupported = Platform.OS === 'ios' || Platform.OS === 'android';
+const TOKEN_KEY = 'tfn:expo-push-token';
+const CHANNEL = 'default';
+
+if (notificationsSupported) {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+  });
+}
+
+/** Shows the system permission prompt if needed. Returns whether TFN may send notifications. */
+export async function enableNotifications(): Promise<boolean> {
+  if (!notificationsSupported) return false;
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'News and briefs', importance: Notifications.AndroidImportance.DEFAULT });
+  }
+  let permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
+  setEnabled(permission.granted);
+  if (permission.granted) await Promise.allSettled([scheduleBriefs(), registerPushDevice(true)]);
+  return permission.granted;
+}
+
+export async function disableNotifications(): Promise<void> {
+  setEnabled(false);
+  if (!notificationsSupported) return;
+  await Promise.allSettled([scheduleBriefs(), unregisterPushDevice()]);
+}
+
+function setEnabled(enabled: boolean) {
+  updatePreferences({ notifications: { ...preferences.get().notifications, enabled } });
+}
+
+let scheduling: Promise<void> = Promise.resolve();
+
+/** Replaces every scheduled brief with a fresh plan. Runs when the app opens, closes or settings change. */
+export function scheduleBriefs(): Promise<void> {
+  if (!notificationsSupported) return Promise.resolve();
+  scheduling = scheduling.then(async () => {
+    await Promise.all([brain.ready, preferences.ready, history.ready]);
+    const { notifications, interests, learning } = preferences.get();
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    if (!notifications.enabled || !(await Notifications.getPermissionsAsync()).granted) return;
+    const now = Date.now();
+    const learned = learning ? topTopics(brain.get(), now, 3).map((topic) => topic.label) : [];
+    const topics = Array.from(new Set([...learned, ...interests.map((item) => item.label)])).slice(0, 5);
+    const plan = planNotifications({
+      now, prefs: notifications, topics,
+      morningHour: learning ? favouriteHour(brain.get(), 5, 11) : undefined,
+      eveningHour: learning ? favouriteHour(brain.get(), 16, 22) : undefined,
+      unfinished: history.get()[0],
+    });
+    for (const item of plan) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: item.id,
+        content: { title: item.title, body: item.body, data: { deepLink: item.url } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: item.at, channelId: CHANNEL },
+      });
+    }
+  }).catch(() => undefined);
+  return scheduling;
+}
+
+export type PushStatus = 'registered' | 'unsupported' | 'signed-out' | 'not-configured' | 'failed';
+
+/** Connects this phone to TFN's server notifications (breaking news, funding, followed topics). */
+export async function registerPushDevice(permissionJustGranted: boolean): Promise<PushStatus> {
+  if (!notificationsSupported || !Device.isDevice) return 'unsupported';
+  if (!permissionJustGranted && !(preferences.get().notifications.enabled && (await Notifications.getPermissionsAsync()).granted)) return 'unsupported';
+  const userId = await currentUserId();
+  if (!userId) return 'signed-out';
+  const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+  if (!projectId) return 'not-configured';
+  try {
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+    const { error } = await supabase.from('push_devices').upsert(
+      { user_id: userId, expo_push_token: token, platform: Platform.OS, last_seen_at: new Date().toISOString(), disabled_at: null },
+      { onConflict: 'expo_push_token' },
+    );
+    if (error) return 'failed';
+    await AsyncStorage.setItem(TOKEN_KEY, token);
+    return 'registered';
+  } catch {
+    return 'failed';
+  }
+}
+
+export async function unregisterPushDevice(): Promise<void> {
+  const [userId, token] = await Promise.all([currentUserId(), AsyncStorage.getItem(TOKEN_KEY)]);
+  if (!userId || !token) return;
+  const { error } = await supabase.from('push_devices').update({ disabled_at: new Date().toISOString() }).eq('user_id', userId).eq('expo_push_token', token);
+  if (!error) await AsyncStorage.removeItem(TOKEN_KEY);
+}
+
+export const CATEGORIES = [
+  { key: 'breaking', label: 'Breaking news', description: 'Only the big ones' },
+  { key: 'important', label: 'Editors’ picks', description: 'Stories the TFN team thinks you should not miss' },
+  { key: 'funding', label: 'Funding', description: 'New rounds and who backed them' },
+  { key: 'radar', label: 'Topics you follow', description: 'New stories on your Radar' },
+  { key: 'personalized', label: 'Picked for you', description: 'Based on what you read' },
 ] as const;
-export type NotificationCategory=typeof NOTIFICATION_CATEGORIES[number]['key'];
-export type NotificationItem={id:string;category:NotificationCategory;title:string;body:string;data:Record<string,unknown>;deep_link:string|null;created_at:string;read_at:string|null;importance?:'breaking'|'high'|'normal';relevance_score?:number;relevance_reasons?:string[];delivery_decision?:'send_now'|'push_only'|'in_app_only'|'suppressed'};
-export type NotificationPreference={category:NotificationCategory;in_app_enabled:boolean;push_enabled:boolean};
-function db(){if(!supabase)throw new Error('Account services are not configured.');return supabase;}
-async function currentUser(){const {data,error}=await db().auth.getUser();if(error)throw error;if(!data.user)throw new Error('Sign in to manage notifications.');return data.user;}
-export async function getNotifications():Promise<NotificationItem[]>{const user=await currentUser();const [items,prefs]=await Promise.all([db().from('notifications').select('id,category,title,body,data,deep_link,created_at,read_at,importance,relevance_score,relevance_reasons,delivery_decision').eq('user_id',user.id).neq('delivery_decision','suppressed').order('created_at',{ascending:false}).limit(50),db().from('notification_preferences').select('category,in_app_enabled').eq('user_id',user.id)]);if(items.error)throw items.error;if(prefs.error)throw prefs.error;const disabled=new Set((prefs.data??[]).filter(p=>p.in_app_enabled===false).map(p=>p.category));return ((items.data??[]).filter(item=>!disabled.has(item.category)&&item.delivery_decision!=='push_only')) as NotificationItem[];}
-export async function markNotificationRead(id:string){const user=await currentUser();const {error}=await db().from('notifications').update({read_at:new Date().toISOString()}).eq('id',id).eq('user_id',user.id).is('read_at',null);if(error)throw error;}
-export async function markAllNotificationsRead(){const user=await currentUser();const {error}=await db().from('notifications').update({read_at:new Date().toISOString()}).eq('user_id',user.id).is('read_at',null);if(error)throw error;}
-export async function getNotificationPreferences():Promise<NotificationPreference[]>{const user=await currentUser();const {data,error}=await db().from('notification_preferences').select('category,in_app_enabled,push_enabled').eq('user_id',user.id);if(error)throw error;const saved=new Map((data??[]).map((row)=>[row.category,row]));return NOTIFICATION_CATEGORIES.map(({key})=>{const row=saved.get(key);return {category:key,in_app_enabled:row?.in_app_enabled??true,push_enabled:row?.push_enabled??true};});}
-export async function saveNotificationPreference(pref:NotificationPreference){const user=await currentUser();const {error}=await db().from('notification_preferences').upsert({user_id:user.id,...pref,updated_at:new Date().toISOString()},{onConflict:'user_id,category'});if(error)throw error;}
-export async function registerPushDevice():Promise<{status:'registered'|'unsupported'|'permission-denied'|'missing-project-id';message:string}>{const user=await currentUser();if(Platform.OS==='web'||!Constants.isDevice)return {status:'unsupported',message:'Push notifications require a supported iOS or Android device.'};let permission=(await Notifications.getPermissionsAsync()).status;if(permission!=='granted')permission=(await Notifications.requestPermissionsAsync()).status;if(permission!=='granted')return {status:'permission-denied',message:'Permission was not granted. You can enable notifications in device settings.'};const projectId=Constants.easConfig?.projectId??Constants.expoConfig?.extra?.eas?.projectId;if(!projectId)return {status:'missing-project-id',message:'Permission is enabled, but EAS project configuration is not set up yet.'};if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('default',{name:'TFN updates',importance:Notifications.AndroidImportance.DEFAULT});const token=(await Notifications.getExpoPushTokenAsync({projectId})).data;await AsyncStorage.setItem('tfn:expo-push-token',token);const {error}=await db().from('push_devices').upsert({user_id:user.id,expo_push_token:token,platform:Platform.OS,device_label:null,last_seen_at:new Date().toISOString(),disabled_at:null},{onConflict:'expo_push_token'});if(error)throw error;return {status:'registered',message:'This device is registered for TFN push notifications.'};}
-export async function unregisterPushDevice(){const user=await currentUser();if(Platform.OS==='web'||!Constants.isDevice)return;const token=await AsyncStorage.getItem('tfn:expo-push-token');if(!token)return;const {error}=await db().from('push_devices').update({disabled_at:new Date().toISOString()}).eq('user_id',user.id).eq('expo_push_token',token);if(error)throw error;await AsyncStorage.removeItem('tfn:expo-push-token');}
+export type CategoryKey = (typeof CATEGORIES)[number]['key'];
+
+export async function getPushPreferences(): Promise<Record<string, boolean>> {
+  const userId = await currentUserId();
+  if (!userId) return {};
+  const { data } = await supabase.from('notification_preferences').select('category,push_enabled').eq('user_id', userId);
+  return Object.fromEntries((data ?? []).map((row) => [row.category, row.push_enabled]));
+}
+
+export async function setPushPreference(category: CategoryKey, enabled: boolean): Promise<void> {
+  const userId = await currentUserId();
+  if (!userId) return;
+  const { error } = await supabase.from('notification_preferences').upsert(
+    { user_id: userId, category, push_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: 'user_id,category' });
+  if (error) throw new Error('That change was not saved. Check your connection and try again.');
+}
+
+export type InboxItem = { id: string; title: string; body: string; url: string; at: string; unread: boolean };
+
+export async function getInbox(): Promise<InboxItem[]> {
+  const userId = await currentUserId();
+  if (!userId) return [];
+  const { data, error } = await supabase.from('notifications').select('id,title,body,deep_link,created_at,read_at,delivery_decision')
+    .eq('user_id', userId).neq('delivery_decision', 'suppressed').order('created_at', { ascending: false }).limit(40);
+  if (error) return [];
+  return (data ?? []).filter((row) => row.delivery_decision !== 'push_only').map((row) => ({
+    id: row.id, title: row.title, body: row.body, url: row.deep_link ?? '/home', at: row.created_at, unread: !row.read_at,
+  }));
+}
+
+export async function markInboxRead(): Promise<void> {
+  const userId = await currentUserId();
+  if (userId) await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', userId).is('read_at', null);
+}
