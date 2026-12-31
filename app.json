@@ -1,3 +1,53 @@
 {
- "expo":{"name":"The Founder Nation","slug":"tfnapp","version":"0.1.0","orientation":"portrait","userInterfaceStyle":"automatic","scheme":"tfn","plugins":["expo-router",["expo-notifications",{"defaultChannel":"default"}]],"experiments":{"typedRoutes":true},"web":{"bundler":"metro"}}
+  "expo": {
+    "name": "The Founder Nation",
+    "slug": "tfnapp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "tfn",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.thefoundernation.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0C1A2E"
+      },
+      "package": "com.thefoundernation.app"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 180,
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#0B1524"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification.png",
+          "color": "#E4A245",
+          "defaultChannel": "default"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
 }
