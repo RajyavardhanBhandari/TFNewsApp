@@ -1,5 +1,5 @@
 -- TFN News Intelligence. Adds only; no existing table or row is changed.
--- Not applied to the live project yet. See docs/RUNBOOK.md.
+-- See docs/RUNBOOK.md before applying.
 
 -- 1. What a signed-in reader did with a story.
 create table if not exists public.reading_events (
