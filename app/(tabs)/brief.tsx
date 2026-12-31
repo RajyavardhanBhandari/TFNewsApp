@@ -4,8 +4,9 @@ import { AccessibilityInfo, Animated, PanResponder, Platform, StyleSheet, useWin
 import { briefFrom, getArticles, type Article } from '../../src/content';
 import { deal, emptyLog, isNew, markDone, type BriefLog } from '../../src/intelligence/deck';
 import type { Ranked } from '../../src/intelligence/engine';
-import { answer, brain, track } from '../../src/intelligence/store';
+import { answer, brain, reader, track } from '../../src/intelligence/store';
 import { persisted } from '../../src/lib/store';
+import { listen, stopListening, useListening } from '../../src/reading/listen';
 import { useSaved } from '../../src/library/saved';
 import { GUTTER, useColors } from '../../src/theme';
 import { Button, FeedSkeleton, IconButton, Notice, Page, Press, SignalLine, T, tap } from '../../src/ui/core';
@@ -24,6 +25,7 @@ const PAGE = 40;
 /** The brief: one short story at a time, with an end. Every answer teaches the feed. */
 export default function Brief() {
   const router = useRouter();
+  const listening = useListening();
   const { learning } = usePreferences();
   const [cards, setCards] = useState<Ranked[]>([]);
   const [bodies, setBodies] = useState<Record<number, string>>({});
@@ -43,7 +45,7 @@ export default function Brief() {
   const asked = useRef(new Set<number>());
 
   const order = useCallback((keep?: Ranked) => deal({
-    stories: pool.current, log: briefLog.get(), brain: brain.get(), interests: preferences.get().interests.map((item) => item.key), now: Date.now(), keep,
+    stories: pool.current, log: briefLog.get(), ...reader(), keep,
   }), []);
 
   const load = useCallback(async (refresh = false) => {
@@ -136,6 +138,7 @@ export default function Brief() {
       <View style={styles.top}>
         <T v="section" accessibilityRole="header" style={{ flex: 1 }}>Brief</T>
         {current ? <T v="meta" c="muted">{left ? `${left} new` : 'Older stories'}</T> : null}
+        {current ? <IconButton name={listening ? 'stop-circle' : 'headset-outline'} label={listening ? 'Stop listening' : 'Listen to your brief'} active={Boolean(listening)} onPress={() => (listening ? stopListening() : listen(cards.slice(0, left || 10).map((item) => item.article), true))} /> : null}
         {undo ? <IconButton name="arrow-undo-outline" label="Undo last card" onPress={takeBack} /> : null}
       </View>
     )}>

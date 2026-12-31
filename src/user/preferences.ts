@@ -5,6 +5,8 @@ import type { Pace } from '../notifications/plan';
 export type Preferences = {
   onboarded: boolean;
   interests: Interest[];
+  /** One of ROLES. Asked at the start, and can be skipped. */
+  role?: string;
   /** TFN News Intelligence: learn from reading. When off, nothing is recorded. */
   learning: boolean;
   textScale: number;

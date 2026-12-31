@@ -1,5 +1,5 @@
 import type { Article } from '../content/types';
-import { canonical, topicsOf } from './topics';
+import { canonical, mentions, topicLabel, topicsOf } from './topics';
 
 /**
  * TFN News Intelligence: the learning and ranking core.
@@ -141,6 +141,8 @@ export type RankInput = {
   articles: Article[];
   brain: Brain;
   interests: string[];
+  /** Subjects that usually matter to someone in the reader's role. A mild push that reading soon outweighs. */
+  lean?: string[];
   /** Story ids most read by everyone, best first. */
   popular?: number[];
   now: number;
@@ -149,13 +151,14 @@ export type RankInput = {
 };
 
 /** Orders stories for one reader, then spreads subjects out so the feed never turns into one topic. */
-export function rank({ articles, brain, interests, popular = [], now, offset = 0 }: RankInput): Ranked[] {
+export function rank({ articles, brain, interests, lean = [], popular = [], now, offset = 0 }: RankInput): Ranked[] {
   const chosen = new Set(interests.map(canonical));
   const popularity = new Map(popular.map((id, index) => [id, 1 - index / Math.max(1, popular.length)]));
 
   const scored = articles.filter((article) => !brain.hidden[article.id]).map((article) => {
     const topics = topicsOf(article);
-    const interest = topics.find((topic) => chosen.has(topic.key));
+    const name = interests.find((key) => mentions(article, key));
+    const interest = name ? { label: topicLabel(name) } : topics.find((topic) => chosen.has(topic.key));
     let learned = 0;
     let best: { label: string; value: number } | undefined;
     for (const topic of topics) {
@@ -168,10 +171,10 @@ export function rank({ articles, brain, interests, popular = [], now, offset = 0
     const fresh = 2.2 * Math.exp(-ageHours / 48);
     const crowd = popularity.get(article.id) ?? 0;
     const seen = brain.seen[article.id]?.n ?? 0;
-    const score = taste + (interest ? 1.4 : 0) + fresh + 0.8 * crowd
+    const score = taste + (name ? 3 : interest ? 1.4 : 0) + (topics.some((topic) => lean.includes(topic.key)) ? 0.6 : 0) + fresh + 0.8 * crowd
       - (brain.opened[article.id] ? 4 : 0) - 0.35 * Math.min(4, seen);
 
-    const reason: Reason | undefined = best
+    const reason: Reason | undefined = best && !name
       ? { kind: 'reading', topic: best.label, text: `You read a lot of ${best.label}` }
       : interest
         ? { kind: 'interest', topic: interest.label, text: `You follow ${interest.label}` }
@@ -192,7 +195,7 @@ const RETEST_AFTER_DAYS = 7;
 function testReason(article: Article, brain: Brain, chosen: Set<string>, now: number): Reason | undefined {
   const topics = topicsOf(article);
   const main = topics[0];
-  if (!main || brain.opened[article.id] || topics.some(({ key }) => chosen.has(key))) return undefined;
+  if (!main || brain.opened[article.id] || topics.some(({ key }) => chosen.has(key)) || [...chosen].some((key) => mentions(article, key))) return undefined;
   const score = currentScore(brain.topics[main.key], now);
   const liked = topics.some(({ key }) => currentScore(brain.topics[key], now) > 1.5);
   if (!liked && Math.abs(score) < 0.5) return { kind: 'explore', topic: main.label, text: `Something different: ${main.label}` };

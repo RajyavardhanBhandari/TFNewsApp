@@ -18,6 +18,8 @@ const SKIP = new Set(['script', 'style', 'noscript', 'form', 'button', 'input', 
 const FURNITURE = /\b(sharedaddy|jp-relatedposts|addtoany|social-share|ez-toc|lwptoc|toc_container|rank-math-toc|related-posts|wp-block-buttons|newsletter|adsbygoogle|code-block)\b/i;
 const INLINE = new Set(['a', 'b', 'strong', 'i', 'em', 'span', 'u', 'small', 'sub', 'sup', 'mark', 'code', 'br', 'cite', 'abbr', 'time', 'font', 's', 'del', 'ins', 'label']);
 
+export const blockText = (inlines: Inline[]) => inlines.map((item) => item.text).join('').trim();
+
 export function parseBlocks(html: string): Block[] {
   const root = parseDocument(html) as unknown as Node;
   const blocks: Block[] = [];

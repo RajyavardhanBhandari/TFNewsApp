@@ -7,6 +7,7 @@ import { getArticles, type Article } from '../../src/content';
 import { Glass, useCard } from '../../src/ui/light';
 import { Photo, StoryMeta } from '../../src/ui/stories';
 import { Button, Icon, Page, Scroll, SignalLine, T, Wordmark, type IconName } from '../../src/ui/core';
+import { RolePicker } from '../../src/ui/RolePicker';
 import { TopicPicker } from '../../src/ui/TopicPicker';
 import { updatePreferences, usePreferences } from '../../src/user/preferences';
 
@@ -39,8 +40,11 @@ export default function Onboarding() {
       ) : null}
       {step === 'topics' ? (
         <Scroll contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 8 }}>
-          <T v="title" accessibilityRole="header">What do you want to keep up with?</T>
-          <T c="muted" style={{ marginBottom: 16 }}>Pick at least three. Your feed starts here and learns from what you read.</T>
+          <T v="title" accessibilityRole="header">Make it yours</T>
+          <T c="muted" style={{ marginBottom: 16 }}>Say who you are and pick at least three topics. Your feed starts here and learns from what you read.</T>
+          <T v="headline">You are</T>
+          <RolePicker />
+          <T v="headline" style={{ marginTop: 16 }}>You like</T>
           <TopicPicker />
         </Scroll>
       ) : null}

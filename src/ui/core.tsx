@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator, Animated, FlatList, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View,
-  type FlatListProps, type PressableProps, type ScrollViewProps, type StyleProp, type TextProps, type ViewStyle,
+  type FlatListProps, type PressableProps, type ScrollViewInstance, type ScrollViewProps, type StyleProp, type TextProps, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts, GUTTER, MAX_WIDTH, SIZE, type as typography, useColors, type Colors, type TypeName } from '../theme';
@@ -131,7 +131,7 @@ export function Page({ children, bar, padded }: { children: ReactNode; bar?: Rea
 }
 
 /** A vertical scroll view that starts below the header and ends above the tab bar. */
-export function Scroll({ contentContainerStyle, ...props }: ScrollViewProps) {
+export function Scroll({ contentContainerStyle, ...props }: ScrollViewProps & { ref?: Ref<ScrollViewInstance> }) {
   const insets = useInsets();
   return <ScrollView showsVerticalScrollIndicator={false} {...props} contentContainerStyle={[contentContainerStyle, { paddingTop: insets.top + 8, paddingBottom: insets.bottom }]} />;
 }

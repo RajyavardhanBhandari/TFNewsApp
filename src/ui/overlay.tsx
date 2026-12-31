@@ -8,7 +8,8 @@ import { toggleSaved, useSaved } from '../library/saved';
 import { enableNotifications, notificationsSupported } from '../notifications/service';
 import { preferences, updatePreferences } from '../user/preferences';
 import { GUTTER, MAX_WIDTH, useColors } from '../theme';
-import { Button, Row, T, tap } from './core';
+import { nextStory, stopListening, useListening } from '../reading/listen';
+import { Button, Icon, IconButton, Row, T, tap } from './core';
 import { Glass } from './light';
 
 type Toast = { id: number; text: string; undo?: () => void };
@@ -105,6 +106,7 @@ export function Overlays() {
           <Button kind="plain" label="Not now" onPress={() => update({ offer: undefined })} />
         </View>
       </Sheet>
+      <ListeningBar />
       {toast ? <ToastView key={toast.id} toast={toast} /> : null}
     </>
   );
@@ -123,6 +125,24 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
         </Glass>
       </View>
     </Modal>
+  );
+}
+
+/** Shows what is being read aloud, on every screen, above the tab bar. */
+function ListeningBar() {
+  const listening = useListening();
+  const insets = useSafeAreaInsets();
+  if (!listening) return null;
+  const more = listening.index + 1 < listening.queue.length;
+  return (
+    <View pointerEvents="box-none" style={[styles.listening, { bottom: insets.bottom + 88 }]}>
+      <Glass floating radius={24} style={styles.listeningPane}>
+        <Icon name="volume-medium" size={20} c="amberText" />
+        <T v="label" numberOfLines={1} style={{ flex: 1 }}>{listening.queue[listening.index].title}</T>
+        {more ? <IconButton name="play-skip-forward" label="Next story" onPress={nextStory} /> : null}
+        <IconButton name="close" label="Stop listening" onPress={stopListening} />
+      </Glass>
+    </View>
   );
 }
 
@@ -150,6 +170,8 @@ const styles = StyleSheet.create({
   sheetWrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 8 },
   sheet: { width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingTop: 8, paddingBottom: 16 },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  listening: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+  listeningPane: { width: '100%', maxWidth: 480, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, gap: 8 },
   toastWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 16, borderRadius: 24, paddingHorizontal: 24, paddingVertical: 16, maxWidth: 420 },
 });

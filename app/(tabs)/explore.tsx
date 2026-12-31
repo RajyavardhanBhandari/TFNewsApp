@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { findDeals, getArticles, getCategories, getPopularTags, type Article, type Category, type Tag } from '../../src/content';
+import { COLLECTIONS } from '../../src/content/collections';
 import { risingTopics } from '../../src/intelligence/engine';
 import { getMostRead } from '../../src/intelligence/sync';
 import { canonical, topicKey } from '../../src/intelligence/topics';
@@ -63,6 +64,16 @@ export default function Explore() {
         {!data && !error ? <FeedSkeleton lead={false} /> : null}
         {data ? (
           <>
+            <SectionTitle title="Collections" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 8, gap: 16 }}>
+              {COLLECTIONS.map((item) => (
+                <Press key={item.id} accessibilityRole="link" accessibilityLabel={`${item.title}. ${item.note}`} onPress={() => router.push(`/collection/${item.id}` as never)} style={[card, styles.collection]}>
+                  <T v="headline">{item.title}</T>
+                  <T v="small" c="muted" style={{ flex: 1 }}>{item.note}</T>
+                  <T v="meta" c="amberText">{item.stories.length} stories</T>
+                </Press>
+              ))}
+            </ScrollView>
             {rising.length ? (
               <>
                 <SectionTitle title="Getting more coverage" note="Topics with the most new stories this week" />
@@ -118,6 +129,7 @@ export default function Explore() {
 const styles = StyleSheet.create({
   title: { paddingHorizontal: GUTTER, paddingTop: 16, paddingBottom: 16 },
   search: { marginHorizontal: GUTTER, height: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  collection: { width: 216, minHeight: 144, padding: 16, gap: 8 },
   line: { marginHorizontal: GUTTER, minHeight: 48, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: GUTTER, columnGap: 24, justifyContent: 'space-between' },
   section: { width: '46%', minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 8 },

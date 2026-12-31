@@ -56,6 +56,24 @@ export function canonical(key: string): string {
   return exact ? exact.theme.key : key;
 }
 
+/** A followed company, investor or person. The key alone says which name to look for. */
+const NAME = 'name_';
+export const nameKey = (name: string) => NAME + topicKey(name);
+export const isName = (key: string) => key.startsWith(NAME);
+export function mentions(article: Story, key: string): boolean {
+  if (!isName(key)) return false;
+  const name = spaced(key.slice(NAME.length));
+  return name.trim() !== '' && [article.title, ...article.tags.map((tag) => tag.slug)].some((text) => spaced(text).includes(name));
+}
+
+/** Lean of a first feed, before there is any reading to learn from. */
+export const ROLES: { key: string; label: string; profile: string; topics: string[] }[] = [
+  { key: 'founder', label: 'Founder', profile: 'Founder', topics: ['founder_stories', 'funding', 'venture_capital', 'policy'] },
+  { key: 'investor', label: 'Investor', profile: 'Investor', topics: ['funding', 'venture_capital', 'business', 'deeptech'] },
+  { key: 'startup', label: 'Working at a startup', profile: 'Startup Professional', topics: ['startup_news', 'technology', 'saas', 'artificial_intelligence'] },
+  { key: 'student', label: 'Student', profile: 'Student', topics: ['founder_stories', 'startup_news', 'artificial_intelligence', 'creator_economy'] },
+];
+
 export type TopicWeight = { key: string; label: string; weight: number };
 
 const order = (key: string) => { const at = THEMES.findIndex((item) => item.key === key); return at < 0 ? THEMES.length : at; };
@@ -90,6 +108,7 @@ export function topicsOf(article: Story): TopicWeight[] {
 }
 
 export function topicLabel(key: string): string {
+  if (isName(key)) return key.slice(NAME.length).replace(/_/g, ' ').replace(/(^| )\w/g, (letter) => letter.toUpperCase());
   return THEMES.find((item) => item.key === key)?.label
     ?? key.replace(/_/g, ' ').replace(/^\w/, (letter) => letter.toUpperCase());
 }

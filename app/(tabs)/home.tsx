@@ -1,15 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { findDeals, getCategories, type Category } from '../../src/content';
-import type { FeedSource } from '../../src/content/feeds';
+import { findDeals, getArticles, getCategories, type Article, type Category } from '../../src/content';
+import { worthReading, type FeedSource } from '../../src/content/feeds';
 import { mergeSections } from '../../src/intelligence/sections';
 import { useHistory, useOpened } from '../../src/intelligence/store';
 import { useTopicUpdates } from '../../src/notifications/updates';
 import { GUTTER } from '../../src/theme';
 import { Icon, IconButton, Page, Scroll, Press, SectionTitle, SignalLine, T, Wordmark } from '../../src/ui/core';
 import { useCard } from '../../src/ui/light';
-import { ContinueCard, DealStrip } from '../../src/ui/stories';
+import { ContinueCard, DealStrip, StoryRow } from '../../src/ui/stories';
 import { Following } from '../../src/ui/Following';
 import { StoryFeed } from '../../src/ui/StoryFeed';
 import { usePreferences } from '../../src/user/preferences';
@@ -76,6 +76,10 @@ function ForYou({ onLatest }: { onLatest: () => void }) {
   const history = useHistory();
   const opened = useOpened();
   const unfinished = history.find((item) => item.depth >= 0.12 && item.depth < 0.85 && opened[item.article.id] && Date.now() - item.at < 3 * 86_400_000);
+  const [worth, setWorth] = useState<Article[]>([]);
+  useEffect(() => {
+    getArticles({ perPage: 40 }).then((page) => worthReading(page.items)).then(setWorth).catch(() => undefined);
+  }, []);
   const hour = new Date().getHours();
   const greeting = hour < 5 ? 'Up late? Catch up' : hour < 12 ? 'Your morning catch-up' : hour < 17 ? 'Your afternoon catch-up' : 'Your evening catch-up';
 
@@ -105,6 +109,14 @@ function ForYou({ onLatest }: { onLatest: () => void }) {
               ) : null}
               {unfinished ? <ContinueCard article={unfinished.article} depth={unfinished.depth} /> : null}
             </>
+          );
+        }
+        if (index === 3 && worth.length) {
+          return (
+            <View style={{ marginBottom: 24 }}>
+              <SectionTitle title="Worth reading" note="Quiet day, so here are older ones that hold up" />
+              {worth.map((article) => <StoryRow key={article.id} article={article} />)}
+            </View>
           );
         }
         return null;

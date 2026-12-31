@@ -16,17 +16,17 @@ export function markDone(log: BriefLog, id: number, now: number): BriefLog {
   return { done: Object.fromEntries(done), dealt: log.dealt + 1 };
 }
 
-type Deal = { stories: Article[]; log: BriefLog; brain: Brain; interests: string[]; now: number; keep?: Ranked };
+type Deal = { stories: Article[]; log: BriefLog; brain: Brain; interests: string[]; lean?: string[]; now: number; keep?: Ranked };
 
 /** The cards still to come: this week's stories first, then older ones, each ordered for this reader. */
-export function deal({ stories, log, brain, interests, now, keep }: Deal): Ranked[] {
+export function deal({ stories, log, brain, interests, lean, now, keep }: Deal): Ranked[] {
   const waiting = stories.filter(({ id }) => id !== keep?.article.id && !log.done[id] && !brain.opened[id]);
   const start = log.dealt + (keep ? 1 : 0);
   const fresh = waiting.filter((article) => isNew(article, now));
   const older = waiting.filter((article) => !isNew(article, now));
   return [
     ...(keep ? [keep] : []),
-    ...rank({ articles: fresh, brain, interests, now, offset: start }),
-    ...rank({ articles: older, brain, interests, now, offset: start + fresh.length }),
+    ...rank({ articles: fresh, brain, interests, lean, now, offset: start }),
+    ...rank({ articles: older, brain, interests, lean, now, offset: start + fresh.length }),
   ];
 }

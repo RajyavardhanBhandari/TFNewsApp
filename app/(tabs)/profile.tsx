@@ -5,6 +5,7 @@ import { getSitePages, type SitePage } from '../../src/content';
 import { localDay, streak, topTopics } from '../../src/intelligence/engine';
 import { useBrain, useHistory } from '../../src/intelligence/store';
 import { supabase } from '../../src/lib/supabase';
+import { usePassages } from '../../src/library/passages';
 import { useSaved } from '../../src/library/saved';
 import { GUTTER } from '../../src/theme';
 import { useCard } from '../../src/ui/light';
@@ -19,6 +20,7 @@ export default function Profile() {
   const { interests, notifications, learning } = usePreferences();
   const brain = useBrain();
   const saved = useSaved();
+  const passages = usePassages();
   const history = useHistory();
   const [name, setName] = useState('');
   const [pages, setPages] = useState<SitePage[]>([]);
@@ -74,10 +76,11 @@ export default function Profile() {
 
         <SectionTitle title="Your library" />
         <Row icon="bookmark-outline" label="Saved stories" value={saved.length ? `${saved.length} saved` : undefined} onPress={() => router.push('/saved')} />
+        <Row icon="pencil-outline" label="Highlights" value={passages.length ? `${passages.length} kept` : undefined} onPress={() => router.push('/passages')} />
         <Row icon="time-outline" label="Reading history" value={history.length ? `${history.length} recent` : undefined} onPress={() => router.push('/history')} last />
 
         <SectionTitle title="Preferences" />
-        <Row icon="radio-outline" label="Topics you follow" value={interests.length ? interests.slice(0, 3).map((item) => item.label).join(', ') + (interests.length > 3 ? ` and ${interests.length - 3} more` : '') : 'None yet'} onPress={() => router.push('/account/interests')} />
+        <Row icon="radio-outline" label="What you follow" value={interests.length ? interests.slice(0, 3).map((item) => item.label).join(', ') + (interests.length > 3 ? ` and ${interests.length - 3} more` : '') : 'None yet'} onPress={() => router.push('/account/interests')} />
         <Row icon="notifications-outline" label="Notifications" value={notifications.enabled ? 'On' : 'Off'} onPress={() => router.push('/account/notifications')} />
         <Row icon="contrast-outline" label="Appearance" value="Theme and text size" onPress={() => router.push('/account/appearance')} />
         <Row icon="person-outline" label="Account" value={user ? 'Edit profile, sign out' : 'Sign in or create account'} onPress={() => router.push('/account/settings')} last />

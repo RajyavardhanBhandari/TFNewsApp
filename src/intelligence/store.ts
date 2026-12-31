@@ -3,6 +3,7 @@ import type { Article } from '../content/types';
 import { persisted, useStore } from '../lib/store';
 import { preferences } from '../user/preferences';
 import { emptyBrain, forgetTopic, learn, type Brain, type Signal } from './engine';
+import { ROLES } from './topics';
 import { queueSignal, unqueueSignal } from './sync';
 
 export const brain = persisted<Brain>('tfn:intelligence:v1', emptyBrain(), (saved) => {
@@ -21,6 +22,12 @@ export function track(signal: Signal) {
   }
   brain.set((current) => learn(current, signal, Date.now()));
   queueSignal(signal);
+}
+
+/** What ranking needs to know about this reader. */
+export function reader() {
+  const { interests, role } = preferences.get();
+  return { brain: brain.get(), interests: interests.map((item) => item.key), lean: ROLES.find((item) => item.key === role)?.topics, now: Date.now() };
 }
 
 /** Records an answer and returns a function that takes it back. */

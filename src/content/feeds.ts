@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { rank, type Ranked } from '../intelligence/engine';
-import { brain } from '../intelligence/store';
+import { brain, reader } from '../intelligence/store';
 import { getMostRead } from '../intelligence/sync';
-import { canonical, topicKey, topicsOf, type Interest } from '../intelligence/topics';
+import { COLLECTIONS } from './collections';
+import { canonical, isName, mentions, nameKey, topicKey, topicLabel, topicsOf, type Interest } from '../intelligence/topics';
 import { preferences } from '../user/preferences';
 import type { Article, ArticlePage } from './types';
 import { getArticles, getCategories } from './wordpress';
@@ -13,6 +14,8 @@ export type FeedSource =
   | { kind: 'category'; id: number | string }
   | { kind: 'tag' | 'author'; id: number }
   | { kind: 'search'; query: string }
+  | { kind: 'name'; name: string }
+  | { kind: 'ids'; ids: number[] }
   | { kind: 'following'; keys: string[] };
 
 type Page = { items: Ranked[]; hasNextPage: boolean; total: number };
@@ -27,7 +30,7 @@ async function load(source: FeedSource, page: number, refresh: boolean): Promise
       const [result, popular] = await Promise.all([getArticles({ page, perPage: 40, refresh }), page === 1 ? getMostRead() : []]);
       const { learning, interests } = preferences.get();
       const items = learning || interests.length
-        ? rank({ articles: result.items, brain: brain.get(), interests: interests.map((item) => item.key), popular, now: Date.now() })
+        ? rank({ articles: result.items, ...reader(), popular })
         : plain(result).items;
       return { items, hasNextPage: result.hasNextPage, total: result.total };
     }
@@ -36,8 +39,38 @@ async function load(source: FeedSource, page: number, refresh: boolean): Promise
     case 'tag': return plain(await getArticles({ page, refresh, tagId: source.id }));
     case 'author': return plain(await getArticles({ page, refresh, authorId: source.id }));
     case 'search': return plain(await getArticles({ page, refresh, search: source.query }));
+    case 'name': return getNamed(source.name, page, refresh);
+    case 'ids': return plain(await getArticles({ ids: source.ids, refresh }));
     case 'following': return getFollowing(source.keys, page, refresh);
   }
+}
+
+/** Stories about a company, investor or person: in the headline, the tags or the summary, not just anywhere in the text. */
+export async function getNamed(name: string, page = 1, refresh = false): Promise<Page> {
+  const result = await getArticles({ page, perPage: 30, search: name, refresh });
+  const words = topicKey(name);
+  const items = result.items.filter((article) => mentions(article, nameKey(name)) || `_${topicKey(article.excerpt)}_`.includes(`_${words}_`))
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  // Search puts the closest matches first, so a page without any means there are no more.
+  return { ...plain({ ...result, items }), hasNextPage: result.hasNextPage && items.length > 0 };
+}
+
+const QUIET_DAY = 3;
+const GUIDE = /^(how |why |\d+ |top \d+|inside )|\bguide\b/i;
+/** On a quiet day: older guides and founder stories this reader has not opened. Always shown as older, never as new. */
+export async function worthReading(recent: Article[]): Promise<Article[]> {
+  const now = Date.now();
+  const age = (article: Article) => now - new Date(article.publishedAt).getTime();
+  if (recent.filter((article) => age(article) < 86_400_000).length >= QUIET_DAY) return [];
+  const [older, picked] = await Promise.all([
+    getArticles({ page: 2, perPage: 40 }).then((page) => page.items).catch(() => []),
+    getArticles({ ids: COLLECTIONS.flatMap((item) => item.stories) }).then((page) => page.items).catch(() => []),
+  ]);
+  const picks = new Set(picked.map((article) => article.id));
+  const { opened } = brain.get();
+  const all = [...new Map([...picked, ...older].map((article) => [article.id, article])).values()].filter((article) =>
+    !opened[article.id] && age(article) > 7 * 86_400_000 && (picks.has(article.id) || GUIDE.test(article.title) || topicsOf(article)[0]?.key === 'founder_stories'));
+  return rank({ articles: all, ...reader() }).slice(0, 3).map((item) => item.article);
 }
 
 /** Stories on followed topics: from matching website sections, plus recent stories that mention them. */
@@ -45,14 +78,17 @@ export async function getFollowing(keys: string[], page = 1, refresh = false): P
   if (!keys.length) return { items: [], hasNextPage: false, total: 0 };
   const categories = await getCategories().catch(() => []);
   const ids = categories.filter((item) => keys.includes(canonical(topicKey(item.slug)))).map((item) => item.id);
-  const [recent, sections] = await Promise.all([
+  const names = keys.filter(isName);
+  const [recent, sections, ...named] = await Promise.all([
     getArticles({ page, perPage: 40, refresh }),
     ids.length ? getArticles({ page, perPage: 20, refresh, categoryId: ids.join(',') }) : undefined,
+    ...names.slice(0, 8).map((key) => getNamed(topicLabel(key), page, refresh).catch(() => undefined)),
   ]);
   const found = new Map<number, Article>();
   [...recent.items, ...(sections?.items ?? [])].forEach((article) => {
-    if (topicsOf(article).some((topic) => keys.includes(topic.key))) found.set(article.id, article);
+    if (topicsOf(article).some((topic) => keys.includes(topic.key)) || names.some((key) => mentions(article, key))) found.set(article.id, article);
   });
+  named.forEach((result) => result?.items.forEach(({ article }) => found.set(article.id, article)));
   const items = [...found.values()].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   return { items: items.map((article) => ({ article, score: 0 })), hasNextPage: recent.hasNextPage || Boolean(sections?.hasNextPage), total: items.length };
 }

@@ -7,6 +7,9 @@ export const SITE_URL = (process.env.EXPO_PUBLIC_TFN_SITE_URL ?? 'https://thefou
 /** Older or alternate hosts whose links should still open inside the app after a move. */
 export const SITE_HOSTS = Array.from(new Set([hostOf(SITE_URL), 'thefoundernation.com']));
 
+/** Shown on pictures readers share. */
+export const SITE_HOST = hostOf(SITE_URL);
+
 export const WP_API_URL = `${SITE_URL}/wp-json/wp/v2`;
 
 /** Publishable client values. Row level security protects the data, so these are safe to ship. */

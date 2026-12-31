@@ -5,7 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { getArticles } from '../content/wordpress';
 import { favouriteHour, rank } from '../intelligence/engine';
-import { brain, history } from '../intelligence/store';
+import { brain, history, reader } from '../intelligence/store';
 import { currentUserId, supabase } from '../lib/supabase';
 import { preferences, updatePreferences } from '../user/preferences';
 import { persisted } from '../lib/store';
@@ -54,14 +54,14 @@ export function scheduleBriefs(): Promise<void> {
   if (!notificationsSupported) return Promise.resolve();
   scheduling = scheduling.then(async () => {
     await Promise.all([brain.ready, preferences.ready, history.ready, nudged.ready]);
-    const { notifications, interests, learning } = preferences.get();
+    const { notifications, learning } = preferences.get();
     await Notifications.cancelAllScheduledNotificationsAsync();
     if (!notifications.enabled || !(await Notifications.getPermissionsAsync()).granted) return;
     const now = Date.now();
     // Name real, unread stories. Offline, the briefs fall back to words that promise nothing.
     const recent = await getArticles({ perPage: 40 }).then((page) => page.items).catch(() => []);
     const { opened } = brain.get();
-    const stories = rank({ articles: recent, brain: brain.get(), interests: interests.map((item) => item.key), now })
+    const stories = rank({ articles: recent, ...reader() })
       .map((item) => item.article).filter((article) => !opened[article.id]);
     const plan = planNotifications({
       now, prefs: notifications, stories, nudgedAt: nudged.get().at || undefined,

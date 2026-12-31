@@ -24,6 +24,7 @@ const light = {
   amberWash: '#FDF3E1',
   /** Money: deal amounts only. */
   money: '#0A6B4B',
+  highlight: '#FBE7C6',
   danger: '#B3261E',
   button: '#0C1A2E',
   onButton: '#FFFFFF',
@@ -44,6 +45,7 @@ const dark: typeof light = {
   amberText: '#EDB763',
   amberWash: '#2A2618',
   money: '#5CCB9F',
+  highlight: '#4A3A1C',
   danger: '#FF8A80',
   button: '#F2F5F9',
   onButton: '#0C1A2E',

@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { currentUserId, supabase } from '../lib/supabase';
-import { THEMES, topicLabel, type Interest, type InterestType } from '../intelligence/topics';
+import { ROLES as LEANS, THEMES, topicLabel, type Interest, type InterestType } from '../intelligence/topics';
 import { preferences, updatePreferences } from './preferences';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -49,22 +49,24 @@ function interestFrom(key: string, type: string): Interest {
 export async function syncAccount(userId: string): Promise<void> {
   const [interestRows, profile] = await Promise.all([
     supabase.from('user_interests').select('interest_type,interest_key').eq('user_id', userId).order('created_at'),
-    supabase.from('profiles').select('personalization_consent,onboarding_completed').eq('id', userId).maybeSingle(),
+    supabase.from('profiles').select('personalization_consent,onboarding_completed,role').eq('id', userId).maybeSingle(),
   ]);
   if (interestRows.error || profile.error) return;
   const local = preferences.get();
   const remote = (interestRows.data ?? []).map((row) => interestFrom(row.interest_key, row.interest_type));
   const merged = Array.from(new Map([...remote, ...local.interests].map((item) => [item.key, item])).values());
+  const lean = LEANS.find((item) => item.key === local.role);
   const returning = profile.data?.onboarding_completed === true;
   updatePreferences({
     interests: merged,
+    role: local.role ?? LEANS.find((item) => item.profile === profile.data?.role)?.key,
     onboarded: local.onboarded || returning || merged.length > 0,
     // A returning reader's stored choice wins, unless they already turned learning off on this device.
     learning: local.learning && (returning ? profile.data?.personalization_consent !== false : true),
   });
   if (merged.length !== remote.length) await pushInterests(merged);
   await supabase.from('profiles').upsert(
-    { id: userId, onboarding_completed: true, personalization_consent: preferences.get().learning },
+    { id: userId, ...(profile.data?.role || !lean ? {} : { role: lean.profile }), onboarding_completed: true, personalization_consent: preferences.get().learning },
     { onConflict: 'id' },
   );
 }

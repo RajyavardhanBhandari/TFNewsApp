@@ -1,23 +1,37 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { memo, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { parseBlocks, type Block, type Inline } from '../content/blocks';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { blockText, parseBlocks, type Block, type Inline } from '../content/blocks';
 import { openLink } from '../lib/links';
 import { fonts, GUTTER, SIZE, useColors } from '../theme';
 import { usePreferences } from '../user/preferences';
 import { Icon, Press, T } from './core';
 
-export const ArticleBody = memo(function ArticleBody({ html, title }: { html: string; title?: string }) {
+type Hold = { kept?: Set<string>; onHold?: (text: string) => void };
+
+type BodyProps = {
+  html: string; title?: string; kept?: Set<string>;
+  /** A paragraph was pressed and held. */
+  onHold?: (text: string) => void;
+  /** Where each main heading sits, so a long guide can jump to it. */
+  onHeading?: (title: string, y: number) => void;
+};
+
+export const ArticleBody = memo(function ArticleBody({ html, title, kept, onHold, onHeading }: BodyProps) {
   const { textScale } = usePreferences();
   const blocks = useMemo(() => {
     const parsed = parseBlocks(html);
     // Some posts repeat their headline as the first line of the body.
     const first = parsed[0];
-    const repeats = first?.kind === 'heading' && title && first.inlines.map((item) => item.text).join('').trim().toLowerCase() === title.toLowerCase();
+    const repeats = first?.kind === 'heading' && title && blockText(first.inlines).toLowerCase() === title.toLowerCase();
     return repeats ? parsed.slice(1) : parsed;
   }, [html, title]);
-  return <View>{blocks.map((block, index) => <BlockView key={index} block={block} scale={textScale} />)}</View>;
+  return <View>{blocks.map((block, index) => (
+    <View key={index} onLayout={block.kind === 'heading' && block.level === 2 && onHeading ? (event) => onHeading(blockText(block.inlines), event.nativeEvent.layout.y) : undefined}>
+      <BlockView block={block} scale={textScale} kept={kept} onHold={onHold} />
+    </View>
+  ))}</View>;
 });
 
 function Inlines({ inlines, serif = true }: { inlines: Inline[]; serif?: boolean }) {
@@ -37,12 +51,19 @@ function Inlines({ inlines, serif = true }: { inlines: Inline[]; serif?: boolean
   ));
 }
 
-function BlockView({ block, scale }: { block: Block; scale: number }) {
+function BlockView({ block, scale, kept, onHold }: { block: Block; scale: number } & Hold) {
   const colors = useColors();
   const reading = { fontFamily: fonts.serif, fontSize: SIZE.body * scale, lineHeight: 28 * scale };
   switch (block.kind) {
-    case 'paragraph':
-      return <T selectable style={[reading, styles.block]}><Inlines inlines={block.inlines} /></T>;
+    case 'paragraph': {
+      const text = blockText(block.inlines);
+      const copy = (
+        <T selectable={!onHold} style={[reading, styles.block]}>
+          <Text style={kept?.has(text) ? { backgroundColor: colors.highlight } : undefined}><Inlines inlines={block.inlines} /></Text>
+        </T>
+      );
+      return onHold ? <Pressable accessibilityHint="Press and hold to keep or copy this paragraph" onLongPress={() => onHold(text)}>{copy}</Pressable> : copy;
+    }
     case 'quote':
       return (
         <View style={[styles.quote, { borderLeftColor: colors.amber }]}>
