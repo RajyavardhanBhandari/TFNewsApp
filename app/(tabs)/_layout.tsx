@@ -2,8 +2,10 @@ import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, Press, SignalLine, T, TabBarSpace, tap, type IconName } from '../../src/ui/core';
 import { Glass } from '../../src/ui/light';
+import { useColors } from '../../src/theme';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -29,7 +31,16 @@ export default function TabsLayout() {
 /** A glass bar floating above the feed, close to the thumb. */
 function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const safe = useSafeAreaInsets();
+  const { background } = useColors();
   return (
+    <>
+    {/* Stories fade out under the bar, so no half line of text shows below it. */}
+    <View pointerEvents="none" style={[styles.fade, { height: safe.bottom + HEIGHT + 32 }]}>
+      <Svg width="100%" height="100%">
+        <Defs><LinearGradient id="tab-fade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={background} stopOpacity="0" /><Stop offset="0.7" stopColor={background} stopOpacity="0.95" /></LinearGradient></Defs>
+        <Rect width="100%" height="100%" fill="url(#tab-fade)" />
+      </Svg>
+    </View>
     <View pointerEvents="box-none" style={[styles.dock, { bottom: safe.bottom + 8 }]}>
       <Glass floating radius={32} style={styles.bar}>
         {state.routes.map((route, index) => {
@@ -53,10 +64,12 @@ function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
         })}
       </Glass>
     </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   dock: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   bar: { flexDirection: 'row', width: '100%', maxWidth: 480, height: HEIGHT, paddingHorizontal: 8 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
