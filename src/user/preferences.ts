@@ -1,5 +1,6 @@
 import { persisted, useStore } from '../lib/store';
 import type { Interest } from '../intelligence/topics';
+import type { Pace } from '../notifications/plan';
 
 export type Preferences = {
   onboarded: boolean;
@@ -7,7 +8,8 @@ export type Preferences = {
   /** TFN News Intelligence: learn from reading. When off, nothing is recorded. */
   learning: boolean;
   textScale: number;
-  notifications: { enabled: boolean; morning: boolean; evening: boolean; unfinished: boolean };
+  /** `asked`: TFN has offered notifications once, so it does not ask again on its own. */
+  notifications: { enabled: boolean; morning: boolean; evening: boolean; unfinished: boolean; pace: Pace; asked: boolean };
 };
 
 const defaults: Preferences = {
@@ -15,7 +17,7 @@ const defaults: Preferences = {
   interests: [],
   learning: true,
   textScale: 1,
-  notifications: { enabled: false, morning: true, evening: true, unfinished: true },
+  notifications: { enabled: false, morning: true, evening: true, unfinished: true, pace: 'three', asked: false },
 };
 
 export const preferences = persisted<Preferences>('tfn:preferences', defaults, (saved) => {

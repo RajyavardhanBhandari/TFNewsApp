@@ -1,34 +1,36 @@
+import { parseDeal } from '../content/deals';
+
 /**
  * Words for notifications TFN schedules on the phone.
- * Rules: short, a little playful, never a false alarm, never guilt about not reading.
+ * Rules: a real fact first, then a little fun around it. When there is no unread story to name,
+ * the message only says the brief is there. It never hints at news that may not exist.
  */
 export type Message = { title: string; body: string };
+type Slot = 'morning' | 'evening';
 
-const MORNING: ((topic?: string) => Message)[] = [
-  (topic) => ({ title: 'Chai ready? So is your brief ☕', body: topic ? `${topic} and the rest of the startup world, in about 3 minutes.` : 'The startup world in about 3 minutes.' }),
-  () => ({ title: 'Someone got funded while you slept 💸', body: 'See who raised, how much and who wrote the cheque.' }),
-  (topic) => ({ title: 'Your 9 am meeting will thank you', body: topic ? `Walk in knowing what’s new in ${topic}.` : 'Walk in knowing what’s new.' }),
-  () => ({ title: 'Swipe before you scroll', body: 'Quick has this morning’s startup news in a few cards.' }),
-  (topic) => ({ title: 'Fresh batch, just out 🔥', body: topic ? `New stories picked around ${topic}. Best served early.` : 'New stories on founders, funding and what’s next.' }),
-  () => ({ title: 'Small talk, sorted', body: 'One good startup story before the day gets loud.' }),
-  (topic) => ({ title: 'We read the news so standup is shorter', body: topic ? `Start with ${topic}.` : 'The stories worth knowing, picked for you.' }),
-];
+const AROUND: Record<Slot, string[]> = {
+  morning: ['With your morning chai ☕', 'Walk into your first meeting knowing this', 'Read this before the inbox wins', 'Small talk, sorted'],
+  evening: ['One for the ride home 🌆', 'Dinner can wait two minutes', 'Tomorrow’s conversation starter', 'Laptop closed? Open this'],
+};
+const PLAIN: Record<Slot, Message[]> = {
+  morning: [
+    { title: 'Chai first, then your brief ☕', body: 'A few cards and you’re up to date.' },
+    { title: 'Swipe before you scroll', body: 'Your brief ends. That’s the best part.' },
+    { title: 'Your brief is ready when you are', body: 'Short stories, one tap to read in full.' },
+  ],
+  evening: [
+    { title: 'Day done? Catch up in a few swipes', body: 'Your brief has an end, unlike your inbox.' },
+    { title: 'Two quiet minutes for startup news 🌙', body: 'Swipe through your brief before you switch off.' },
+    { title: 'Anything you skipped today?', body: 'Your brief keeps your place.' },
+  ],
+};
 
-const EVENING: ((topic?: string) => Message)[] = [
-  () => ({ title: 'Day done? Here’s what you missed', body: 'Today’s startup news, short enough for the ride home.' }),
-  (topic) => ({ title: 'Dinner’s 30 minutes away. This takes 3.', body: topic ? `Catch up on ${topic} while you wait.` : 'Catch up while you wait.' }),
-  () => ({ title: 'One founder story before you switch off 🌙', body: 'No pitch decks. Just how someone built something.' }),
-  (topic) => ({ title: 'Your feed has been busy', body: topic ? `New in ${topic} and a few surprises.` : 'New stories and a few surprises.' }),
-  () => ({ title: 'Who raised today? 👀', body: 'The day’s deals, all in one place.' }),
-  () => ({ title: 'Close the laptop, open this', body: 'The best of TFN today, minus the jargon.' }),
-  (topic) => ({ title: 'Tomorrow’s conversation starter', body: topic ? `Something new on ${topic} is waiting.` : 'A good read is waiting.' }),
-];
-
-/** Picks by calendar day, so a line never repeats within a week. */
-export function briefMessage(slot: 'morning' | 'evening', date: Date, topic?: string): Message {
-  const lines = slot === 'morning' ? MORNING : EVENING;
+export function briefMessage(slot: Slot, date: Date, story?: { title: string }): Message {
   const day = Math.floor((date.getTime() - date.getTimezoneOffset() * 60_000) / 86_400_000);
-  return lines[day % lines.length](topic);
+  if (!story) return PLAIN[slot][day % PLAIN[slot].length];
+  const around = AROUND[slot][day % AROUND[slot].length];
+  const deal = parseDeal(story);
+  return deal ? { title: `${deal.company} raised ${deal.amount} 💸`, body: `${around}. Tap for who backed it.` } : { title: around, body: story.title };
 }
 
 export function unfinishedMessage(title: string, depth: number): Message {

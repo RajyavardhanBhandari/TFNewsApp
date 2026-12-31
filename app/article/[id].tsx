@@ -11,7 +11,7 @@ import { GUTTER } from '../../src/theme';
 import { useCard } from '../../src/ui/light';
 import { ArticleBody } from '../../src/ui/ArticleBody';
 import { BackBar, Button, Chip, FeedSkeleton, IconButton, Notice, Page, Scroll, Press, SectionTitle, SignalLine, T } from '../../src/ui/core';
-import { lessLike, moreLike, saveStory, shareStory, showToast } from '../../src/ui/overlay';
+import { lessLike, moreLike, offerNotifications, saveStory, shareStory, showToast } from '../../src/ui/overlay';
 import { Photo, StoryRow } from '../../src/ui/stories';
 import { preferences, updatePreferences } from '../../src/user/preferences';
 
@@ -32,7 +32,7 @@ function Story({ id }: { id: number }) {
   const [verdict, setVerdict] = useState<'more' | 'less'>();
   const [attempt, setAttempt] = useState(0);
   const saved = useSaved().some((item) => item.id === id);
-  const reading = useReading(article);
+  const reading = useReading(article, offerNotifications);
 
   useEffect(() => {
     let active = true;

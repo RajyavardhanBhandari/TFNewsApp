@@ -5,12 +5,14 @@ import type { Article } from '../content/types';
 import type { Reason } from '../intelligence/engine';
 import { track } from '../intelligence/store';
 import { toggleSaved, useSaved } from '../library/saved';
+import { enableNotifications, notificationsSupported } from '../notifications/service';
+import { preferences, updatePreferences } from '../user/preferences';
 import { GUTTER, MAX_WIDTH, useColors } from '../theme';
 import { Button, Row, T, tap } from './core';
 import { Glass } from './light';
 
 type Toast = { id: number; text: string; undo?: () => void };
-type State = { toast?: Toast; story?: { article: Article; reason?: Reason; onHide?: () => void }; confirm?: Confirm };
+type State = { toast?: Toast; story?: { article: Article; reason?: Reason; onHide?: () => void }; confirm?: Confirm; offer?: boolean };
 type Confirm = { title: string; body: string; action: string; onConfirm: () => void };
 
 let state: State = {};
@@ -22,6 +24,13 @@ const read = () => state;
 let toastId = 0;
 export const showToast = (text: string, undo?: () => void) => update({ toast: { id: ++toastId, text, undo } });
 export const openStoryMenu = (article: Article, reason?: Reason, onHide?: () => void) => { tap(); update({ story: { article, reason, onHide } }); };
+/** Offers notifications once, after a reader has finished something, so they know what they are saying yes to. */
+export function offerNotifications() {
+  const { notifications } = preferences.get();
+  if (!notificationsSupported || notifications.enabled || notifications.asked) return;
+  updatePreferences({ notifications: { ...notifications, asked: true } });
+  setTimeout(() => update({ offer: true }), 700);
+}
 export const askToConfirm = (confirm: Confirm) => update({ confirm });
 
 export function saveStory(article: Article) {
@@ -57,7 +66,7 @@ export function lessLike(article: Article, onHide?: () => void) {
 }
 
 export function Overlays() {
-  const { toast, story, confirm } = useSyncExternalStore(subscribe, read, read);
+  const { toast, story, confirm, offer } = useSyncExternalStore(subscribe, read, read);
   const saved = useSaved();
   const isSaved = story ? saved.some((item) => item.id === story.article.id) : false;
   const close = () => update({ story: undefined });
@@ -88,12 +97,20 @@ export function Overlays() {
           </View>
         ) : null}
       </Sheet>
+      <Sheet open={Boolean(offer)} onClose={() => update({ offer: undefined })}>
+        <View style={{ paddingHorizontal: GUTTER, gap: 8 }}>
+          <T v="section">Want to know when there’s more like that?</T>
+          <T c="muted">TFN names the story in the message, sends three a day at most, and stays quiet from 10 pm to 8 am. You can change how many in You.</T>
+          <Button label="Turn on notifications" onPress={() => { update({ offer: undefined }); void enableNotifications().then((on) => { if (on) showToast('Notifications are on'); }); }} style={{ marginTop: 8 }} />
+          <Button kind="plain" label="Not now" onPress={() => update({ offer: undefined })} />
+        </View>
+      </Sheet>
       {toast ? <ToastView key={toast.id} toast={toast} /> : null}
     </>
   );
 }
 
-function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   return (

@@ -12,7 +12,7 @@ const IDLE_MS = 45_000;
  * Measures real reading: time counts only while the story is in front, the app is
  * open and the reader is active. Depth is how far through the body they got.
  */
-export function useReading(article: Article | undefined) {
+export function useReading(article: Article | undefined, onRead?: () => void) {
   const session = useRef({ active: 0, since: 0, lastTouch: 0, depth: 0, reported: false });
   const body = useRef({ top: 0, height: 0, viewport: 0 });
   const latest = useRef(article);
@@ -36,6 +36,7 @@ export function useReading(article: Article | undefined) {
     if (!s.reported || s.active >= 5_000) {
       track({ type: 'read', article: story, ms: s.active, depth: s.depth, expectedMs: (wordCount(story.html) / 220) * 60_000 });
       if (s.active >= 5_000) rememberRead(story, s.depth);
+      if (s.active >= 10_000 && s.depth > 0.6) onRead?.();
       s.reported = true;
       s.active = 0;
     }

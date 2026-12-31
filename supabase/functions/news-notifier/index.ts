@@ -111,18 +111,20 @@ async function loadReaders(admin: any, ids: string[], stories: Story[], now: num
   const [interests, affinity, profiles, muted, sent, opened] = await Promise.all([
     rows(admin.from("user_interests").select("user_id,interest_key").in("user_id", ids).limit(20_000)),
     rows(admin.from("user_topic_affinity").select("user_id,topic_key,score").in("user_id", ids).limit(20_000)),
-    rows(admin.from("profiles").select("id,personalization_consent").in("id", ids)),
+    rows(admin.from("profiles").select("id,personalization_consent,push_daily_limit,push_big_news_only").in("id", ids)),
     rows(admin.from("notification_preferences").select("user_id,category").in("user_id", ids).eq("push_enabled", false).limit(5_000)),
     rows(admin.from("notifications").select("user_id,created_at").in("user_id", ids).gte("created_at", day).in("delivery_decision", ["send_now", "push_only"]).limit(5_000)),
     rows(admin.from("user_content_signals").select("user_id,content_id").in("user_id", ids).in("content_id", stories.map((story) => story.id)).limit(20_000)),
   ]);
-  const learning = new Map(profiles.map((row) => [row.id, row.personalization_consent !== false]));
+  const profile = new Map(profiles.map((row) => [row.id, row]));
   return ids.map((id) => {
     const mine = (list: Record<string, unknown>[]) => list.filter((row) => row.user_id === id);
     return {
       id,
       follows: mine(interests).map((row) => String(row.interest_key)),
-      affinity: learning.get(id) === false ? {} : Object.fromEntries(mine(affinity).map((row) => [String(row.topic_key), Number(row.score)])),
+      affinity: profile.get(id)?.personalization_consent === false ? {} : Object.fromEntries(mine(affinity).map((row) => [String(row.topic_key), Number(row.score)])),
+      limit: Number(profile.get(id)?.push_daily_limit ?? 1),
+      bigOnly: profile.get(id)?.push_big_news_only === true,
       muted: mine(muted).map((row) => String(row.category)),
       sentAt: mine(sent).map((row) => new Date(String(row.created_at)).getTime()),
       opened: mine(opened).map((row) => Number(row.content_id)),

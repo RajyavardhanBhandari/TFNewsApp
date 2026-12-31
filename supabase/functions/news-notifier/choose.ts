@@ -2,7 +2,7 @@
  * Decides who hears about which story, and in what words. No network or database here, so it can be tested.
  * Copy rules: a little playful, always true, and the headline is always in the message.
  */
-import { parseDeal } from './deals.ts';
+import { inCrore, parseDeal } from './deals.ts';
 import { canonical, topicLabel, topicsOf } from './topics.ts';
 
 export type Term = { name: string; slug: string };
@@ -14,6 +14,9 @@ export type Reader = {
   follows: string[];
   /** Learned interest per topic. Empty when the reader turned learning off. */
   affinity: Record<string, number>;
+  /** Pushes the server may send this reader in a day, after the phone's own briefs. */
+  limit: number;
+  bigOnly: boolean;
   /** Categories the reader switched off. */
   muted: string[];
   /** Times of the pushes sent to this reader in the last day. */
@@ -24,12 +27,12 @@ export type Reader = {
 export type Choice = { story: Story; category: Category; title: string; body: string; score: number; reasons: string[] };
 
 const HOUR = 3_600_000;
-export const DAILY_CAP = 3;
-export const BREAKING_CAP = 5;
 export const GAP_MS = 3 * HOUR;
 /** Stories older than this are no longer worth interrupting anyone for. */
 export const MAX_AGE_MS = 12 * HOUR;
 const MIN_SCORE = 40;
+/** About $25 million. */
+const BIG_ROUND_CRORE = 200;
 
 /** 10 pm to 8 am in India. */
 export function isQuiet(now: number): boolean {
@@ -47,13 +50,13 @@ export function write(story: Story, category: Category, topic?: string): { title
   const deal = category === 'funding' ? parseDeal(story) : null;
   if (deal) {
     return {
-      title: pick([`${deal.company} raised ${deal.amount} 💸`, `${deal.amount} for ${deal.company} 👀`, `Cheque cleared: ${deal.amount} for ${deal.company}`]),
+      title: pick([`${deal.company} raised ${deal.amount} 💸`, `${deal.amount} for ${deal.company} 👀`, `New cheque in town: ${deal.company} raised ${deal.amount}`]),
       body: story.title,
     };
   }
   if (category === 'funding') return { title: pick(['Money’s moving 💸', 'New in funding 👀']), body: story.title };
   if (category === 'important') return { title: pick(['Our editors want you to see this', 'Worth your chai break ☕']), body: story.title };
-  if (category === 'radar' && topic) return { title: pick([`${topic} on your radar 📡`, `Fresh in ${topic}, just for you`, `You follow ${topic}. This is new.`]), body: story.title };
+  if (category === 'radar' && topic) return { title: pick([`New in ${topic} 📡`, `Fresh in ${topic}, just for you`, `You follow ${topic}. This is new.`]), body: story.title };
   return { title: pick(['This one has your name on it', 'Very you, we think 👀', 'Picked for you, still warm 🔥']), body: story.title };
 }
 
@@ -69,7 +72,7 @@ export function chooseFor(reader: Reader, stories: Story[], now: number): Choice
     const age = now - new Date(story.publishedAt).getTime();
     if (!(age >= 0 && age < MAX_AGE_MS) || reader.opened.includes(story.id)) continue;
     const breaking = isBreaking(story);
-    if (recent.length >= (breaking ? BREAKING_CAP : DAILY_CAP)) continue;
+    if (recent.length >= reader.limit) continue;
     if (!breaking && recent.some((at) => now - at < GAP_MS)) continue;
 
     const topics = topicsOf(story);
@@ -79,11 +82,15 @@ export function chooseFor(reader: Reader, stories: Story[], now: number): Choice
       ? Math.max(-1, Math.min(1, topics.reduce((sum, topic) => sum + topic.weight * ((reader.affinity[topic.key] ?? 0) / strongest), 0)))
       : 0;
     const pick = isEditorsPick(story);
-    const deal = parseDeal(story) !== null;
+    const round = parseDeal(story);
+    const deal = round !== null;
+    const big = breaking || pick || (round !== null && inCrore(round.amount) >= BIG_ROUND_CRORE);
+    if (reader.bigOnly && !big) continue;
 
     const reasons: string[] = [];
     let score = 0;
     if (breaking) { score += 70; reasons.push('breaking'); }
+    if (reader.bigOnly && !breaking) { score += 50; reasons.push('big_news'); }
     if (pick) { score += 40; reasons.push('editors_pick'); }
     if (followed) { score += 35 + Math.round(15 * followed.weight); reasons.push('matched_explicit_interest'); }
     if (learned) { score += Math.round(60 * learned); if (learned > 0) reasons.push('matched_reading'); }

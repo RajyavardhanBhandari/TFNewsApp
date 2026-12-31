@@ -5,7 +5,7 @@ import { chooseFor, isQuiet, type Reader } from '../supabase/functions/news-noti
 import { NOW, story } from './fixtures';
 
 const noon = NOW + 3 * 3_600_000;
-const reader = (over: Partial<Reader> = {}): Reader => ({ id: 'r', follows: [], affinity: {}, muted: [], sentAt: [], opened: [], ...over });
+const reader = (over: Partial<Reader> = {}): Reader => ({ id: 'r', follows: [], affinity: {}, limit: 3, bigOnly: false, muted: [], sentAt: [], opened: [], ...over });
 
 test('the service uses the same topics and deal reader as the app', () => {
   for (const [app, edge] of [['src/intelligence/topics.ts', 'topics.ts'], ['src/content/deals.ts', 'deals.ts']]) {
@@ -39,6 +39,15 @@ test('learned interest alone is enough, and disliked topics count against', () =
   const chips = story('Inside a chip lab', 'Deeptech');
   assert.equal(chooseFor(reader({ affinity: { deeptech: 9, fintech: 2 } }), [chips], noon)?.category, 'personalized');
   assert.equal(chooseFor(reader({ affinity: { deeptech: -4, fintech: 2 } }), [chips], noon), null);
+});
+
+test('keeps the number a reader chose, and "only big news" means it', () => {
+  const news = [story('UPI news', 'Fintech')];
+  const fan = { follows: ['fintech', 'funding'] };
+  assert.equal(chooseFor(reader({ ...fan, limit: 0 }), news, noon), null);
+  assert.equal(chooseFor(reader({ ...fan, limit: 1, sentAt: [noon - 5 * 3_600_000] }), news, noon), null);
+  assert.equal(chooseFor(reader({ ...fan, bigOnly: true }), [...news, story('Acme raises $4 Mn', 'Funding')], noon), null);
+  assert.equal(chooseFor(reader({ bigOnly: true }), [story('Acme raises $40 Mn', 'Funding')], noon)?.category, 'funding');
 });
 
 test('respects switches, stories already opened, caps and spacing', () => {

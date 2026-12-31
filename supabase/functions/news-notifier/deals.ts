@@ -36,6 +36,16 @@ export function parseDeal<A extends Story>(article: A): Deal<A> | null {
   };
 }
 
+/** A rough size, for telling a very large round from the rest. Uses 85 rupees to a dollar. */
+export function inCrore(amount: string): number {
+  const [, symbol, digits, unit] = /^(\D+)([\d.,]+) ?(\w+)$/.exec(amount) ?? [];
+  if (!digits) return 0;
+  const value = Number(digits.replace(/,/g, ''));
+  const units: Record<string, number> = { K: 1e3, L: 1e5, Mn: 1e6, Cr: 1e7, Bn: 1e9 };
+  const rate = symbol.includes('₹') ? 1 : 85;
+  return (value * (units[unit] ?? 1) * rate) / 1e7;
+}
+
 export function findDeals<A extends Story>(articles: A[], limit = 12): Deal<A>[] {
   const seen = new Set<string>();
   const deals: Deal<A>[] = [];

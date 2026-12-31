@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { enableNotifications, notificationsSupported } from '../../src/notifications/service';
 import { GUTTER, useColors } from '../../src/theme';
 import { getArticles, type Article } from '../../src/content';
 import { Glass, useCard } from '../../src/ui/light';
@@ -12,7 +11,7 @@ import { TopicPicker } from '../../src/ui/TopicPicker';
 import { updatePreferences, usePreferences } from '../../src/user/preferences';
 
 const MINIMUM = 3;
-type Step = 'welcome' | 'topics' | 'notifications';
+type Step = 'welcome' | 'topics';
 
 /** First run. Under a minute, no account needed, every step can be changed later in You. */
 export default function Onboarding() {
@@ -21,23 +20,15 @@ export default function Onboarding() {
   const colors = useColors();
   const { interests } = usePreferences();
   const [step, setStep] = useState<Step>('welcome');
-  const [busy, setBusy] = useState(false);
 
   const finish = () => { updatePreferences({ onboarded: true }); router.replace('/home'); };
-  const afterTopics = () => (notificationsSupported ? setStep('notifications') : finish());
-  const allow = async () => {
-    setBusy(true);
-    await enableNotifications().catch(() => false);
-    setBusy(false);
-    finish();
-  };
   const left = MINIMUM - interests.length;
 
   return (
     <Page padded>
       <View style={styles.top}>
         <Wordmark size={step === 'welcome' ? 44 : 25} />
-        {step !== 'welcome' ? <Button kind="plain" label="Skip" onPress={step === 'topics' ? afterTopics : finish} style={{ minHeight: 40, paddingHorizontal: 0 }} /> : null}
+        {step !== 'welcome' ? <Button kind="plain" label="Skip" onPress={finish} style={{ minHeight: 40, paddingHorizontal: 0 }} /> : null}
       </View>
       {step === 'welcome' ? (
         <View style={styles.welcome}>
@@ -53,14 +44,6 @@ export default function Onboarding() {
           <TopicPicker />
         </Scroll>
       ) : null}
-      {step === 'notifications' ? (
-        <Scroll contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 8 }}>
-          <T v="title" accessibilityRole="header">Get the news worth stopping for</T>
-          <T c="muted" style={{ marginBottom: 24 }}>Two short briefs a day, at most. Nothing between 10 pm and 8 am.</T>
-          <Preview icon="cafe-outline" when="8:30 am" title="Chai ready? So is your brief ☕" body="The startup world in about 3 minutes." />
-          <Preview icon="moon-outline" when="7:00 pm" title="Who raised today? 👀" body="The day’s deals, all in one place." />
-        </Scroll>
-      ) : null}
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 16, borderTopColor: colors.line, borderTopWidth: step === 'topics' ? StyleSheet.hairlineWidth : 0 }]}>
         {step === 'welcome' ? (
           <>
@@ -71,13 +54,7 @@ export default function Onboarding() {
         {step === 'topics' ? (
           <>
             <SignalLine animated progress={interests.length / MINIMUM} />
-            <Button label={left > 0 ? `Pick ${left} more` : 'Continue'} disabled={left > 0} onPress={afterTopics} />
-          </>
-        ) : null}
-        {step === 'notifications' ? (
-          <>
-            <Button label="Turn on notifications" busy={busy} onPress={() => void allow()} />
-            <Button kind="plain" label="Not now" onPress={finish} />
+            <Button label={left > 0 ? `Pick ${left} more` : 'Continue'} disabled={left > 0} onPress={finish} />
           </>
         ) : null}
       </View>

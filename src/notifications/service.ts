@@ -3,15 +3,18 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { favouriteHour, topTopics } from '../intelligence/engine';
+import { getArticles } from '../content/wordpress';
+import { favouriteHour, rank } from '../intelligence/engine';
 import { brain, history } from '../intelligence/store';
 import { currentUserId, supabase } from '../lib/supabase';
 import { preferences, updatePreferences } from '../user/preferences';
-import { planNotifications } from './plan';
+import { persisted } from '../lib/store';
+import { planNotifications, serverLimit } from './plan';
 
 export const notificationsSupported = Platform.OS === 'ios' || Platform.OS === 'android';
 const TOKEN_KEY = 'tfn:expo-push-token';
 const CHANNEL = 'default';
+const nudged = persisted<{ at: number }>('tfn:nudged', { at: 0 });
 
 if (notificationsSupported) {
   Notifications.setNotificationHandler({
@@ -28,12 +31,14 @@ export async function enableNotifications(): Promise<boolean> {
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
   setEnabled(permission.granted);
+  void savePace();
   if (permission.granted) await Promise.allSettled([scheduleBriefs(), registerPushDevice(true)]);
   return permission.granted;
 }
 
 export async function disableNotifications(): Promise<void> {
   setEnabled(false);
+  void savePace();
   if (!notificationsSupported) return;
   await Promise.allSettled([scheduleBriefs(), unregisterPushDevice()]);
 }
@@ -48,19 +53,25 @@ let scheduling: Promise<void> = Promise.resolve();
 export function scheduleBriefs(): Promise<void> {
   if (!notificationsSupported) return Promise.resolve();
   scheduling = scheduling.then(async () => {
-    await Promise.all([brain.ready, preferences.ready, history.ready]);
+    await Promise.all([brain.ready, preferences.ready, history.ready, nudged.ready]);
     const { notifications, interests, learning } = preferences.get();
     await Notifications.cancelAllScheduledNotificationsAsync();
     if (!notifications.enabled || !(await Notifications.getPermissionsAsync()).granted) return;
     const now = Date.now();
-    const learned = learning ? topTopics(brain.get(), now, 3).map((topic) => topic.label) : [];
-    const topics = Array.from(new Set([...learned, ...interests.map((item) => item.label)])).slice(0, 5);
+    // Name real, unread stories. Offline, the briefs fall back to words that promise nothing.
+    const recent = await getArticles({ perPage: 40 }).then((page) => page.items).catch(() => []);
+    const { opened } = brain.get();
+    const stories = rank({ articles: recent, brain: brain.get(), interests: interests.map((item) => item.key), now })
+      .map((item) => item.article).filter((article) => !opened[article.id]);
     const plan = planNotifications({
-      now, prefs: notifications, topics,
+      now, prefs: notifications, stories, nudgedAt: nudged.get().at || undefined,
       morningHour: learning ? favouriteHour(brain.get(), 5, 11) : undefined,
       eveningHour: learning ? favouriteHour(brain.get(), 16, 22) : undefined,
       unfinished: history.get()[0],
     });
+    const nudge = plan.find((item) => item.id === 'tfn-unfinished');
+    if (nudge) nudged.set({ at: nudge.at });
+    else if (nudged.get().at > now) nudged.set({ at: 0 });
     for (const item of plan) {
       await Notifications.scheduleNotificationAsync({
         identifier: item.id,
@@ -70,6 +81,14 @@ export function scheduleBriefs(): Promise<void> {
     }
   }).catch(() => undefined);
   return scheduling;
+}
+
+/** Tells the server how much it may send. The phone's own briefs are already taken off. */
+export async function savePace(): Promise<void> {
+  const userId = await currentUserId();
+  if (!userId) return;
+  const { notifications } = preferences.get();
+  await supabase.from('profiles').update({ push_daily_limit: serverLimit(notifications), push_big_news_only: notifications.pace === 'big' }).eq('id', userId);
 }
 
 export type PushStatus = 'registered' | 'unsupported' | 'signed-out' | 'not-configured' | 'failed';
@@ -90,6 +109,7 @@ export async function registerPushDevice(permissionJustGranted: boolean): Promis
     );
     if (error) return 'failed';
     await AsyncStorage.setItem(TOKEN_KEY, token);
+    await savePace();
     return 'registered';
   } catch {
     return 'failed';

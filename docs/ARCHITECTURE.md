@@ -40,7 +40,7 @@ It all runs on the phone. For signed-in readers with learning on, a copy goes to
 | --- | --- | --- |
 | Made by | the phone | `news-notifier` on Supabase |
 | Needs | permission only | sign-in, an Expo project, server switched on |
-| Limit | two a day | three a day, five with breaking news, three hours apart |
+| Limit | two a day | what is left of the reader's choice (one a day, up to three, or only big news), three hours apart |
 | Quiet | 10 pm to 8 am, phone's time | 10 pm to 8 am, India |
 
 Copy is playful but never invents a fact, and an alert always contains the real headline.
