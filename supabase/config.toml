@@ -1,0 +1,7 @@
+# news-notifier is called by a schedule, not by a signed-in reader. It checks its own secret.
+[functions.news-notifier]
+verify_jwt = false
+
+# story-notes is the same: a schedule calls it with its own secret.
+[functions.story-notes]
+verify_jwt = false

@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Supabase publishable keys are made to ship inside apps. Row level security protects the data."
+regexes = ['''sb_publishable_[A-Za-z0-9_-]+''']

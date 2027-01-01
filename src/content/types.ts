@@ -1,56 +1,23 @@
-export type TfnImage = {
-  id: number | null;
-  url: string;
-  alt?: string;
-  width?: number;
-  height?: number;
-};
+export type Image = { url: string; cardUrl: string; thumbUrl: string; alt?: string; width?: number; height?: number };
+export type Author = { id: number; name: string; slug?: string };
+export type Category = { id: number; name: string; slug: string; description?: string; parent?: number; count?: number };
+export type Tag = { id: number; name: string; slug: string };
 
-export type TfnAuthor = {
-  id: number;
-  name: string;
-  slug?: string;
-  avatar?: string;
-  description?: string;
-  url?: string;
-};
-
-export type TfnCategory = {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string;
-  parent?: number;
-};
-
-export type TfnArticle = {
+export type Article = {
   id: number;
   title: string;
   slug: string;
-  canonicalUrl: string;
+  url: string;
   excerpt: string;
-  contentHtml: string;
+  /** Empty for list items. Load the full article with getArticle(). */
+  html: string;
   publishedAt: string;
   updatedAt: string;
-  author?: TfnAuthor;
-  featuredImage?: TfnImage;
-  images: TfnImage[];
-  categories: TfnCategory[];
-  tags: string[];
-  contentType: string;
-  initiative?: string;
-  metadata?: Record<string, unknown>;
+  author?: Author;
+  image?: Image;
+  categories: Category[];
+  tags: Tag[];
 };
 
-export type TfnPagination = {
-  page: number;
-  perPage: number;
-  total: number;
-  totalPages: number;
-  hasNextPage: boolean;
-};
-
-export type TfnArticlePage = {
-  items: TfnArticle[];
-  pagination: TfnPagination;
-};
+export type ArticlePage = { items: Article[]; page: number; total: number; hasNextPage: boolean };
+export type SitePage = { id: number; title: string; slug: string; html: string; url: string };
