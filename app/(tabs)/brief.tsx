@@ -9,7 +9,7 @@ import { answer, brain, reader, track } from '../../src/intelligence/store';
 import { persisted } from '../../src/lib/store';
 import { listen, stopListening, useListening } from '../../src/reading/listen';
 import { useSaved } from '../../src/library/saved';
-import { GUTTER, useColors } from '../../src/theme';
+import { GUTTER, type, useColors } from '../../src/theme';
 import { Button, FeedSkeleton, IconButton, Notice, Page, Press, SignalLine, T, tap } from '../../src/ui/core';
 import { useCard } from '../../src/ui/light';
 import { saveStory, shareStory } from '../../src/ui/overlay';
@@ -17,7 +17,7 @@ import { Photo, StoryMeta, useOpenStory } from '../../src/ui/stories';
 import { preferences, usePreferences } from '../../src/user/preferences';
 
 type Choice = 'more' | 'less' | 'skip';
-type Handle = { leave: (choice: Choice) => void };
+type Handle = { leave: (choice: Choice, axis?: 'x' | 'y') => void };
 
 const briefLog = persisted<BriefLog>('tfn:brief:v1', emptyLog());
 const AHEAD = 4;
@@ -134,7 +134,7 @@ export default function Brief() {
 
   useWebControls(focused, top);
 
-  const hint = !learning ? 'Learning is off, so answers only hide stories.' : answered < 3 ? 'Swipe right if you’re interested, left if you’re not.' : '';
+  const hint = !learning ? 'Learning is off, so answers only hide stories.' : answered < 3 ? 'Swipe right or up if you’re interested, left or down if not.' : '';
 
   return (
     <Page padded bar={(
@@ -176,11 +176,17 @@ function Card({ item, html, summary, front, height, onLeave, ref }: { item: Rank
   const { article, reason } = item;
   const colors = useColors();
   const card = useCard();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const line = type.brief.lineHeight! * (Platform.OS === 'web' ? 1 : Math.min(fontScale, 1.6));
   const open = useOpenStory();
   const saved = useSaved().some((other) => other.id === article.id);
   const pan = useRef(new Animated.ValueXY()).current;
+  // How far the card leans towards an answer: above zero is interested, below is not.
+  const lean = useRef(new Animated.Value(0)).current;
+  const fade = useRef(new Animated.Value(1)).current;
+  const along = useRef<'x' | 'y'>('x');
   const gone = useRef(false);
+  const [lines, setLines] = useState<number>();
   // Browsers send a click at the end of a drag. That is not a tap on the story.
   const dragged = useRef(0);
   const read = () => { if (!gone.current && Date.now() - dragged.current > 250) open(article); };
@@ -195,42 +201,54 @@ function Card({ item, html, summary, front, height, onLeave, ref }: { item: Rank
     if (gone.current) return;
     gone.current = true;
     if (choice !== 'skip') tap(choice === 'more' ? 'success' : 'light');
-    const to = choice === 'skip' ? { x: 0, y: -height * 1.2 } : { x: (choice === 'more' ? 1 : -1) * Math.min(width, 800) * 1.3, y: 24 };
     if (calm) { onLeave(choice); return; }
+    // A skip says nothing about the story, so it fades instead of leaving in a direction that means something.
+    if (choice === 'skip') { Animated.timing(fade, { toValue: 0, duration: 160, useNativeDriver: false }).start(() => onLeave(choice)); return; }
+    const sign = choice === 'more' ? 1 : -1;
+    const to = along.current === 'y' ? { x: 0, y: -sign * height * 1.2 } : { x: sign * Math.min(width, 800) * 1.3, y: 24 };
     Animated.timing(pan, { toValue: to, duration: 220, useNativeDriver: false }).start(() => onLeave(choice));
   };
-  useImperativeHandle(ref, () => ({ leave }));
+  useImperativeHandle(ref, () => ({ leave: (choice, axis = 'x') => { along.current = axis; leave(choice); } }));
 
   // The responder is made once, so it reads the latest function from here.
   const latest = useRef(leave);
   latest.current = leave;
   const active = useRef(front);
   active.current = front;
+  const settle = () => {
+    Animated.spring(pan, { toValue: { x: 0, y: 0 }, friction: 7, useNativeDriver: false }).start();
+    Animated.timing(lean, { toValue: 0, duration: 120, useNativeDriver: false }).start();
+  };
   const responder = useRef(PanResponder.create({
     // A tap still opens the story. Only a clear movement moves the card.
-    onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => active.current && !gone.current && (Math.abs(dx) > 8 || dy < -8),
+    onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) => active.current && !gone.current && (Math.abs(dx) > 8 || Math.abs(dy) > 8),
     onPanResponderMove: (_event, { dx, dy }) => {
       dragged.current = Date.now();
-      pan.setValue({ x: dx, y: Math.abs(dx) > Math.abs(dy) ? dy / 4 : Math.min(0, dy) });
+      const sideways = Math.abs(dx) > Math.abs(dy);
+      pan.setValue(sideways ? { x: dx, y: dy / 4 } : { x: dx / 4, y: dy });
+      lean.setValue(sideways ? dx : -dy);
     },
     onPanResponderRelease: (_event, { dx, dy, vx, vy }) => {
       dragged.current = Date.now();
       const sideways = Math.abs(dx) > Math.abs(dy);
-      if (sideways && (Math.abs(dx) > 96 || (Math.abs(vx) > 0.5 && Math.abs(dx) > 32))) latest.current(dx > 0 ? 'more' : 'less');
-      else if (!sideways && (dy < -96 || (vy < -0.5 && dy < -32))) latest.current('skip');
-      else Animated.spring(pan, { toValue: { x: 0, y: 0 }, friction: 7, useNativeDriver: false }).start();
+      // Right and up mean interested. Left and down mean not interested.
+      const far = sideways ? dx : -dy;
+      const speed = sideways ? vx : -vy;
+      along.current = sideways ? 'x' : 'y';
+      if (Math.abs(far) > 96 || (Math.abs(far) > 32 && Math.abs(speed) > 0.5 && speed * far > 0)) latest.current(far > 0 ? 'more' : 'less');
+      else settle();
     },
-    onPanResponderTerminate: () => { Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start(); },
+    onPanResponderTerminate: () => settle(),
   })).current;
 
   const rotate = pan.x.interpolate({ inputRange: [-400, 400], outputRange: ['-8deg', '8deg'], extrapolate: 'clamp' });
-  const yes = pan.x.interpolate({ inputRange: [16, 96], outputRange: [0, 1], extrapolate: 'clamp' });
-  const no = pan.x.interpolate({ inputRange: [-96, -16], outputRange: [1, 0], extrapolate: 'clamp' });
+  const yes = lean.interpolate({ inputRange: [16, 96], outputRange: [0, 1], extrapolate: 'clamp' });
+  const no = lean.interpolate({ inputRange: [-96, -16], outputRange: [1, 0], extrapolate: 'clamp' });
 
   return (
     <Animated.View
       {...responder.panHandlers} pointerEvents={front ? 'auto' : 'none'} aria-hidden={!front} importantForAccessibility={front ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!front}
-      style={[styles.slot, { height, transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }]}
+      style={[styles.slot, { height, opacity: fade, transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }]}
     >
       <View style={[card, styles.card, { backgroundColor: colors.background }]}>
         <Press accessibilityRole="link" accessibilityLabel={`${test ? `${reason?.text}. ` : ''}${article.title}. ${brief}`} accessibilityHint="Opens the full story" onPress={read} style={{ flex: 1, overflow: 'hidden' }}>
@@ -239,7 +257,10 @@ function Card({ item, html, summary, front, height, onLeave, ref }: { item: Rank
           <View style={styles.copy}>
             {test ? <View style={styles.test}><SignalLine progress={1} track={false} height={3} style={{ width: 24 }} /><T v="meta" c="amberText">{reason?.text}</T></View> : <StoryMeta article={article} />}
             <T v="lead" numberOfLines={4}>{article.title}</T>
-            <T v="brief">{brief}</T>
+            {/* A long headline leaves less room, so end on a whole line. */}
+            <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(event) => setLines(Math.max(1, Math.floor((event.nativeEvent.layout.height + 1) / line)))}>
+              <T v="brief" numberOfLines={lines}>{brief}</T>
+            </View>
           </View>
         </Press>
         <View style={styles.links}>
@@ -247,11 +268,11 @@ function Card({ item, html, summary, front, height, onLeave, ref }: { item: Rank
           <View style={{ flex: 1 }} />
           <IconButton name={saved ? 'bookmark' : 'bookmark-outline'} label={saved ? 'Remove from saved' : 'Save story'} active={saved} onPress={() => saveStory(article)} />
           <IconButton name="share-outline" label="Share story" onPress={() => void shareStory(article)} />
-          <IconButton name="arrow-up" label="Skip to the next story" onPress={() => leave('skip')} />
+          <IconButton name="play-skip-forward-outline" label="Skip to the next story" onPress={() => leave('skip')} />
         </View>
         <View style={[styles.actions, { borderTopColor: colors.line }]}>
-          <Button kind="secondary" label="Not interested" onPress={() => leave('less')} style={styles.action} />
-          <Button label="Interested" onPress={() => leave('more')} style={styles.action} />
+          <Button kind="secondary" label="Not interested" onPress={() => { along.current = 'x'; leave('less'); }} style={styles.action} />
+          <Button label="Interested" onPress={() => { along.current = 'x'; leave('more'); }} style={styles.action} />
         </View>
       </View>
       <Animated.View pointerEvents="none" style={[styles.stamp, { left: 32, opacity: yes, backgroundColor: colors.button }]}><T v="label" c="onButton">Interested</T></Animated.View>
@@ -276,8 +297,8 @@ function useWebControls(focused: { current: boolean }, top: { current: Handle | 
     if (Platform.OS !== 'web') return undefined;
     let quietUntil = 0;
     const key = (event: KeyboardEvent) => {
-      const choice = ({ ArrowRight: 'more', ArrowLeft: 'less', ArrowUp: 'skip', ArrowDown: 'skip' } as Record<string, Choice>)[event.key];
-      if (focused.current && choice) top.current?.leave(choice);
+      const choice = ({ ArrowRight: 'more', ArrowLeft: 'less', ArrowUp: 'more', ArrowDown: 'less' } as Record<string, Choice>)[event.key];
+      if (focused.current && choice) top.current?.leave(choice, event.key === 'ArrowUp' || event.key === 'ArrowDown' ? 'y' : 'x');
     };
     const wheel = (event: WheelEvent) => {
       const { deltaX, deltaY, timeStamp } = event;
@@ -288,7 +309,8 @@ function useWebControls(focused: { current: boolean }, top: { current: Handle | 
       if (settled && size < 24) return;
       quietUntil = Math.max(quietUntil, timeStamp + (settled ? 700 : 150));
       if (!settled) return;
-      top.current?.leave(Math.abs(deltaX) > Math.abs(deltaY) ? (deltaX < 0 ? 'more' : 'less') : 'skip');
+      const sideways = Math.abs(deltaX) > Math.abs(deltaY);
+      top.current?.leave((sideways ? deltaX < 0 : deltaY > 0) ? 'more' : 'less', sideways ? 'x' : 'y');
     };
     window.addEventListener('keydown', key);
     window.addEventListener('wheel', wheel, { passive: true });
@@ -306,6 +328,6 @@ const styles = StyleSheet.create({
   link: { minHeight: 48, justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: 8, padding: 8, borderTopWidth: StyleSheet.hairlineWidth },
   action: { flex: 1, paddingHorizontal: 8 },
-  stamp: { position: 'absolute', top: 32, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24 },
+  stamp: { position: 'absolute', top: 128, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24 },
   hint: { position: 'absolute', bottom: 4, left: GUTTER, right: GUTTER, textAlign: 'center' },
 });

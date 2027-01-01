@@ -5,7 +5,7 @@
 ### Added
 - For you feed, Quick updates, Discover, Radar and You, in light and dark
 - TFN News Intelligence, with reasons, controls and an off switch
-- A brief of swipeable cards that ends: interested, not interested, skip and undo, with test stories to find new interests
+- A brief of swipeable cards that ends: swipe right or up for interested, left or down for not interested, with skip, undo and test stories to find new interests
 - Notifications name the real story, keep to the number a reader chose, and are offered only after a story has been read
 - Key points and summaries drafted by AI, with a review screen where editors approve one or all
 - Following companies, investors and founders, each with its own page

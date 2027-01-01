@@ -70,7 +70,6 @@ export default function Explore() {
                 <Press key={item.id} accessibilityRole="link" accessibilityLabel={`${item.title}. ${item.note}`} onPress={() => router.push(`/collection/${item.id}` as never)} style={[card, styles.collection]}>
                   <T v="headline">{item.title}</T>
                   <T v="small" c="muted" style={{ flex: 1 }}>{item.note}</T>
-                  <T v="meta" c="amberText">{item.stories.length} stories</T>
                 </Press>
               ))}
             </ScrollView>
@@ -78,11 +77,10 @@ export default function Explore() {
               <>
                 <SectionTitle title="Getting more coverage" note="Topics with the most new stories this week" />
                 {rising.map((topic, index) => (
-                  <Press key={topic.key} accessibilityRole="link" accessibilityLabel={`${topic.label}, ${topic.stories} stories this week`} onPress={() => openRising(topic.key, topic.label)}
+                  <Press key={topic.key} accessibilityRole="link" accessibilityLabel={topic.label} onPress={() => openRising(topic.key, topic.label)}
                     style={[styles.line, { borderTopColor: colors.line }, index === 0 && { borderTopWidth: 0 }]}>
                     <T v="headline" style={{ flex: 1 }}>{topic.label}</T>
                     {topic.change > 0 ? <Icon name="trending-up" size={18} c="amberText" /> : null}
-                    <T v="meta" c="muted">{topic.stories} stories</T>
                   </Press>
                 ))}
               </>
@@ -99,18 +97,17 @@ export default function Explore() {
                 <DealStrip deals={deals} />
               </>
             ) : null}
-            <SectionTitle title="All sections" note={`${data.categories.length} sections on the TFN website`} />
+            <SectionTitle title="All sections" />
             <View style={styles.grid}>
               {(all ? data.categories : data.categories.slice(0, 12)).map((category) => (
-                <Press key={category.id} accessibilityRole="link" accessibilityLabel={category.count ? `${category.name}, ${category.count} stories` : category.name}
+                <Press key={category.id} accessibilityRole="link" accessibilityLabel={category.name}
                   onPress={() => router.push({ pathname: '/topic/[id]', params: { id: `c${category.id}`, name: category.name, slug: category.slug } })}
                   style={[styles.section, { borderBottomColor: colors.line }]}>
                   <T v="label" numberOfLines={1} style={{ flex: 1 }}>{category.name}</T>
-                  {category.count ? <T v="meta" c="muted">{category.count}</T> : null}
                 </Press>
               ))}
             </View>
-            {data.categories.length > 12 ? <Press onPress={() => setAll(!all)} style={styles.toggle}><T v="label" c="amberText">{all ? 'Show fewer sections' : `Show all ${data.categories.length} sections`}</T></Press> : null}
+            {data.categories.length > 12 ? <Press onPress={() => setAll(!all)} style={styles.toggle}><T v="label" c="amberText">{all ? 'Show fewer sections' : 'Show all sections'}</T></Press> : null}
             {data.tags.length ? (
               <>
                 <SectionTitle title="Popular topics" />

@@ -30,7 +30,7 @@ No story is copied into Supabase. The database only knows story numbers.
 It all runs on the phone. For signed-in readers with learning on, a copy goes to `reading_events` and `user_topic_affinity`, so a new phone starts warm.
 
 ### Brief
-`src/intelligence/deck.ts` deals the cards. Swipe right for interested, left for not interested, up for the next one, and tap to read in full.
+`src/intelligence/deck.ts` deals the cards. Swipe right or up for interested, left or down for not interested, and tap to read in full. A button skips a story without an answer.
 - Each answer reorders the cards that follow. The card already showing underneath stays put.
 - A card that was answered or skipped never comes back. TFN publishes one or two stories a day, so stories from the last seven days come first and then older ones, best match first.
 - Answers use the existing `right_swipe` and `left_swipe` signals. Undo takes the last one back on the phone and in the account.

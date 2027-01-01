@@ -4,6 +4,8 @@ Newest first. Add an entry when a choice would be hard to guess from the code.
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2027-01-01 | Every swipe is an answer: right or up is interested, left or down is not | The product owner asked for either hand movement to work. Skip is a button, so it can't be mistaken for an answer. |
+| 2027-01-01 | No story counts in Explore | TFN publishes one or two stories a day, so counts make the library look small. |
 | 2026-12-31 | AI drafts key points, editors approve | The product owner's choice. Drafts are locked in the database, not only hidden in the app. |
 | 2026-12-31 | "Approve all" sends the list on screen | A draft that arrives while an editor is reading is never approved unseen. |
 | 2026-12-31 | Phone's own voice for Listen | Free, private and needs no account. How good it sounds depends on the phone. |
